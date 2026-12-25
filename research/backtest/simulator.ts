@@ -1,4 +1,5 @@
 import type { Candle } from "@/lib/market/types";
+import { stepEntry, stepExit } from "@/lib/execution/fill";
 import type { EntryType, MarketContext, SetupType, Tier } from "@/lib/scoring";
 
 export type CollisionRule = "STOP_FIRST" | "AMBIGUOUS";
@@ -111,7 +112,9 @@ export function planIsValid(plan: SignalPlan): boolean {
 /**
  * Direction-aware single-trade simulation on completed candles after the signal.
  *
- * - MARKET fills at the next bar open; LIMIT fills when a later bar trades through entry.
+ * - Fills and exits come from `lib/execution/fill.ts`, the model paper trading also uses.
+ * - MARKET fills at the next bar open; LIMIT fills when a later bar trades through (not only touches) entry.
+ * - An open at or beyond the stop or target cancels the entry. Target is ignored on the bar that fills a LIMIT.
  * - A bar that opens beyond the stop exits at that open (gap-through), never at the stop.
  * - A bar that touches both stop and target is resolved by collisionRule (default STOP_FIRST).
  * - Slippage is adverse on both sides; fees are charged on entry and exit notional.
@@ -128,21 +131,19 @@ export function simulateTrade(
   if (!planIsValid(plan)) return { ...template, outcome: "UNFILLED" };
   if (plan.entryType === "WAIT_FOR_CONFIRMATION") return { ...template, outcome: "UNFILLED" };
 
+  const levels = { side: template.direction, stop: plan.stopLoss, target: plan.target };
   const firstFuture = plan.signalIndex + 1;
-  const lastEntryIndex = Math.min(candles.length - 1, plan.signalIndex + config.entryExpiryBars);
-  let fillIndex: number | null = plan.entryType === "MARKET" && firstFuture < candles.length ? firstFuture : null;
-
-  if (plan.entryType === "LIMIT") {
-    for (let index = firstFuture; index <= lastEntryIndex; index++) {
-      const candle = candles[index];
-      const openedBeyondStop = side === 1 ? candle.open <= plan.stopLoss : candle.open >= plan.stopLoss;
-      if (openedBeyondStop) return { ...template, outcome: "INVALIDATED_BEFORE_FILL" };
-      if (candle.low <= plan.entry && candle.high >= plan.entry) { fillIndex = index; break; }
-    }
+  // MARKET orders fill on the next bar or not at all.
+  const lastEntryIndex = Math.min(candles.length - 1, plan.entryType === "MARKET" ? firstFuture : plan.signalIndex + config.entryExpiryBars);
+  let fillIndex: number | null = null;
+  let fillPrice = 0;
+  for (let index = firstFuture; index <= lastEntryIndex; index++) {
+    const step = stepEntry({ ...levels, type: plan.entryType, price: plan.entry }, candles[index]);
+    if (step.status === "CANCEL") return { ...template, outcome: "INVALIDATED_BEFORE_FILL" };
+    if (step.status === "FILL") { fillIndex = index; fillPrice = step.price; break; }
   }
   if (fillIndex === null) return { ...template, outcome: "UNFILLED" };
 
-  const fillPrice = plan.entryType === "MARKET" ? candles[fillIndex].open : plan.entry;
   const lastExitIndex = Math.min(candles.length - 1, fillIndex + config.maxHoldingBars);
   let exitIndex = lastExitIndex;
   let exitPrice = candles[lastExitIndex].close;
@@ -151,27 +152,18 @@ export function simulateTrade(
   let collision = false;
 
   for (let index = fillIndex; index <= lastExitIndex; index++) {
-    const candle = candles[index];
-    if (index > fillIndex) {
-      const gapStop = side === 1 ? candle.open <= plan.stopLoss : candle.open >= plan.stopLoss;
-      if (gapStop) {
-        exitIndex = index; exitPrice = candle.open; outcome = "FILLED_LOSS"; gapThrough = true;
-        break;
-      }
-    }
-    const stopHit = side === 1 ? candle.low <= plan.stopLoss : candle.high >= plan.stopLoss;
-    const targetHit = side === 1 ? candle.high >= plan.target : candle.low <= plan.target;
-    if (!stopHit && !targetHit) continue;
-    collision = stopHit && targetHit;
+    const exit = stepExit(levels, candles[index], { limitFillBar: index === fillIndex && plan.entryType === "LIMIT" });
+    if (!exit) continue;
+    collision = exit.collision;
     if (collision && config.collisionRule === "AMBIGUOUS") {
       return {
         ...template, outcome: "AMBIGUOUS", fillIndex, exitIndex: index, fillTime: candles[fillIndex].openTime,
-        exitTime: candle.closeTime, fillPrice, exitPrice: null, collision, barsHeld: index - fillIndex,
+        exitTime: candles[index].closeTime, fillPrice, exitPrice: null, collision, barsHeld: index - fillIndex,
         fillLatencyBars: fillIndex - plan.signalIndex,
       };
     }
-    exitIndex = index;
-    if (stopHit) { exitPrice = plan.stopLoss; outcome = "FILLED_LOSS"; } else { exitPrice = plan.target; outcome = "FILLED_WIN"; }
+    exitIndex = index; exitPrice = exit.price; gapThrough = exit.gap;
+    outcome = exit.reason === "TARGET" ? "FILLED_WIN" : "FILLED_LOSS";
     break;
   }
 
