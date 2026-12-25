@@ -15,6 +15,7 @@
 | D-01 | Host: VPS dibeli lewat AppVerse (operator, 2026-12-25). Lihat catatan di bawah |
 | D-02 | SQLite (operator, 2026-12-25) |
 | D-04 | Scanner disalin ke AT14 (operator, 2026-12-25) |
+| D-11 | Bulan 1 tetap memakai v6.1.2 berlabel NOT VALIDATED, khusus uji mesin; riset strategi harian jalan paralel (operator, 2026-12-25) |
 
 ### Catatan D-01: VPS di AppVerse
 **2026-12-25, operator: tetap AppVerse, uji 1 bulan dulu.** Konsekuensi:
@@ -46,7 +47,6 @@ Syarat sebelum dipakai: akses root · region non-US (Singapore/Tokyo) · Binance
 | D-06 | Akses dari ponsel | jaringan privat (mis. Tailscale) | LAN saja; login publik | Fase 5 |
 | D-07 | Sumber berita untuk LLM | tidak ada dulu (announcement Binance saja) | feed gratis | Fase 4 |
 | D-09 | Notifikasi | Telegram | tidak ada | Fase 6 |
-| D-11 | Strategi setelah G1 gagal | soak bulan 1 dengan v6.1.2 berlabel NOT VALIDATED, sambil riset horizon harian | hentikan entry sampai ada strategi lolos G1 | sebelum Fase 7 |
 | D-10 | Setujui angka di RISK_SPECIFICATION | pakai sebagai PROVISIONAL | ubah | sebelum Fase 5 |
 
 ## Penyimpangan dari handover
