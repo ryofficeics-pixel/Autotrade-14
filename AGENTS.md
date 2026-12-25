@@ -4,8 +4,8 @@
 `README.md` → `docs/PROGRESS.md` → `docs/DECISIONS.md` → dokumen yang relevan dengan tugas.
 
 ## Gate
-- Fase 0 (sekarang): **dokumentasi saja**. Tidak ada kode, dependency, atau scaffold sebelum operator menyetujui.
-- Satu fase dalam satu waktu. Fase berikutnya mulai setelah exit criteria terpenuhi dan operator setuju.
+- Operator menyetujui coding lintas fase tanpa berhenti (2026-12-25). Rencana: `docs/superpowers/plans/2026-12-25-core-build.md`.
+- Exit criteria tiap fase tetap berlaku; yang belum terpenuhi ditulis di `docs/PROGRESS.md`, tidak dianggap lulus.
 
 ## Aturan keras
 1. PAPER saja. Tidak ada order sungguhan, API key exchange, atau endpoint akun.

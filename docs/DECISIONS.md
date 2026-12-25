@@ -17,11 +17,25 @@
 | D-04 | Scanner disalin ke AT14 (operator, 2026-12-25) |
 
 ### Catatan D-01: VPS di AppVerse
+**2026-12-25, operator: tetap AppVerse, uji 1 bulan dulu.** Konsekuensi:
+- Bulan pertama = uji host dan stabilitas (soak), bukan bukti strategi. Fase 7 tetap butuh ≥ 8–12 minggu dan ≥ 200 trade.
+- Host dianggap sementara: seluruh state di satu file SQLite, pindah host = salin backup lalu jalankan ulang. Ledger dan hitungan periode ikut pindah.
+
 Dicek 2026-12-25: VPS di `appverse.id/marketplace` berupa listing penjual pihak ketiga (akun DigitalOcean/Alibaba/Tencent, garansi "replace akun"), semua tercatat habis; satu listing sudah lewat masa berlaku. `appverse.id/vps` tidak bisa dibuka (403), jadi produk VPS resmi **belum diketahui**.
 
 Risiko akun resale: bisa disuspend kapan saja (ledger hilang), pemilik akun asli bisa mengakses mesin (API key AI bocor).
 
 Syarat sebelum dipakai: akses root · region non-US (Singapore/Tokyo) · Binance Spot dan `fapi` terjangkau · ≥ 2 vCPU, 4 GB RAM, 40 GB (usulan) · password/SSH key diganti · backup SQLite **ke luar VPS** harian. Bila memakai akun resale, anggap mesin tidak tepercaya dan buat API key AI berbudget kecil.
+
+## PROVISIONAL — diputuskan saat coding, bisa diubah operator
+| ID | Keputusan | Alasan |
+|---|---|---|
+| P-01 | SL/TP dari candle 1m final, bukan WebSocket | live, recovery, dan backtest memakai fungsi yang sama; restart hanya melanjutkan cursor |
+| P-02 | SL futures dipicu mark **atau** last (D-08) | lebih konservatif; backtest tanpa data mark tetap setara |
+| P-03 | Tanpa model terkalibrasi, gate EV dicatat `NOT_EVALUATED` dan tidak memblokir | tanpa ini baseline tidak pernah trading; tidak dihitung sebagai bukti positif |
+| P-04 | Order entry dan posisi satu baris di tabel `positions` | satu order entry per posisi; dua tabel hanya menambah sinkronisasi |
+| P-05 | Beta tidak diketahui = 2 | konservatif |
+| P-06 | Universe bisa < 100 | cek live 2026-12-25: 31 spot dan 30 perp Gate lolos batas $5M |
 
 ## OPEN — butuh jawaban operator
 | ID | Pertanyaan | Rekomendasi | Alternatif | Batas |
