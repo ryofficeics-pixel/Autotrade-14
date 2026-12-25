@@ -9,3 +9,5 @@ ref/
 research/artifacts/
 test-results/
 playwright-report/
+
+/data/

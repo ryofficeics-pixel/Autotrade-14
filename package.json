@@ -10,6 +10,7 @@
     "test": "vitest run tests/unit tests/integration",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "worker": "tsx worker/index.ts",
     "backtest": "tsx scripts/backtest.ts",
     "e2e": "playwright test",
     "e2e:fixtures": "tsx scripts/make-e2e-fixture.ts"

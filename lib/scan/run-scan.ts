@@ -6,8 +6,9 @@ import { gateUsdtProvider, loadFuturesUniverse, type FuturesProviderPreference }
 import { getGateSpotMultiTimeframe, getGateSpotSnapshot } from "../market/gate-spot";
 import { loadTokenizedStocks, TOKENIZED_SNAPSHOT } from "../market/tokenized";
 import { HOLDING_REASON, parseHoldings } from "./holdings";
-import type { FuturesProvider, FuturesTicker } from "../market/futures/types";
+import type { FuturesProvider, FuturesTicker, OpenInterestPoint } from "../market/futures/types";
 import type { Candle, ErrorCategory, Instrument, MarketOverview, MarketTicker, MarketType, PriceValidation, ScanCandidate, SourceHealth, SourceStatus } from "../market/types";
+import { instrumentKey } from "../market/types";
 import { computeMarketContext, scanPerpetual, scanSymbol, SIGNAL_VERSION, type MarketContext, type ScanResult } from "../scoring";
 import type { FundingRate } from "../futures";
 import { getNewListingAnnouncementsWithHealth, type ListingAnnouncement } from "../announcements";
@@ -134,7 +135,17 @@ interface ScanDeps {
    * inputs (completed candles, BTC context, validation); breadth is computed after analysis and never feeds it.
    */
   holdingsOnly?: boolean;
+  /**
+   * Instrument keys of today's stored universe (the paper-trading worker). Replaces candidate ranking: every listed
+   * instrument is scanned, most liquid first, and spot pairs without exchange metadata are refused.
+   */
+  universe?: ReadonlySet<string>;
+  /** Receives the validated candles of every scanned instrument, for storage. */
+  onCandles?: (key: string, candles: { m15: Candle[] }, openInterest: OpenInterestPoint[] | null) => void;
 }
+
+const fromUniverse = (tickers: MarketTicker[]): ScanCandidate[] =>
+  [...tickers].sort((a, b) => b.quoteVolume - a.quoteVolume).map((ticker) => ({ ...ticker, candidateReasons: ["Daily universe"], discoveryScore: 1 }));
 
 export async function runScan(params: ScanParams, deps: ScanDeps = {}): Promise<{ status: number; body: ScanResponseBody | Record<string, unknown> }> {
   const telemetry: RequestTelemetry = newTelemetry(deps.budget ?? scanBudget(params));
@@ -189,8 +200,11 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
     };
   }
 
-  const spotCandidates = wantSpot && spotUniverse && !deps.holdingsOnly ? rankCandidates(spotUniverse, { deepScanCount: params.limit }) : [];
-  const futuresCandidates = wantFutures && futuresUniverse && !deps.holdingsOnly ? rankCandidates(futuresUniverse.tickers.map(futuresAsTicker), { deepScanCount: provider?.exchange === "GATE" ? Math.min(params.limit, GATE_PERP_MAX_DEEP_SCAN) : params.limit, seed: `futures:${new Date(now()).toISOString().slice(0, 10)}` }) : [];
+  const allowed = deps.universe;
+  const spotCandidates = allowed ? fromUniverse(wantSpot && spotUniverse ? spotUniverse.filter((ticker) => allowed.has(`BINANCE:SPOT:${ticker.symbol}`)) : [])
+    : wantSpot && spotUniverse && !deps.holdingsOnly ? rankCandidates(spotUniverse, { deepScanCount: params.limit }) : [];
+  const futuresCandidates = allowed ? fromUniverse(wantFutures && futuresUniverse ? futuresUniverse.tickers.filter((ticker) => allowed.has(instrumentKey(ticker.instrument))).map(futuresAsTicker) : []).slice(0, provider?.exchange === "GATE" ? GATE_PERP_MAX_DEEP_SCAN : undefined)
+    : wantFutures && futuresUniverse && !deps.holdingsOnly ? rankCandidates(futuresUniverse.tickers.map(futuresAsTicker), { deepScanCount: provider?.exchange === "GATE" ? Math.min(params.limit, GATE_PERP_MAX_DEEP_SCAN) : params.limit, seed: `futures:${new Date(now()).toISOString().slice(0, 10)}` }) : [];
   const futuresBySymbol = new Map(futuresUniverse?.tickers.map((ticker) => [ticker.instrument.symbol, ticker]) ?? []);
   const spotBySymbol = new Map(overview?.tickers.map((ticker) => [ticker.symbol, ticker]) ?? []);
 
@@ -261,9 +275,9 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
 
   const spotTargets = spotCandidates.filter((candidate) => {
     const instrument = spotInstruments.instruments.get(candidate.symbol);
-    if (instrument && instrument.status !== "TRADING") {
+    if (instrument ? instrument.status !== "TRADING" : allowed) {
       spotFunnel!.excludedByStatus++;
-      spotFunnel!.excludedExamples.push({ symbol: candidate.symbol, reason: `status ${instrument.status}` });
+      spotFunnel!.excludedExamples.push({ symbol: candidate.symbol, reason: `status ${instrument?.status ?? "UNKNOWN"}` });
       return false;
     }
     return true;
@@ -331,6 +345,7 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
       const loaded = candidate.symbol === "BTCUSDT" ? btc : candidate.symbol === "ETHUSDT" ? eth : null;
       const candles = loaded ?? await getMultiTimeframeKlines(candidate.symbol, fetcher);
       assertUsable(candidate.symbol, candles, now());
+      deps.onCandles?.(`BINANCE:SPOT:${candidate.symbol}`, candles, null);
       if (sampleable) samples.set(candidate.symbol, { h1: candles.h1, h4: candles.h4 });
       const priceValidation = validatePrice(candidate.lastPrice, gate.prices.get(candidate.symbol) ?? null, candles.h1);
       if (priceValidation.priceValidationStatus === "PRICE_MISMATCH") throw new MarketDataError(`${candidate.symbol} failed cross-exchange price validation`, "validation", "validation");
@@ -363,6 +378,7 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
     assertUsable(candidate.symbol, { m15, h1, h4 }, now());
     if (sampleable && !samples.has(candidate.symbol)) samples.set(candidate.symbol, { h1, h4 });
     const openInterest = await perpProvider.getOpenInterestHistory(ticker.instrument, 25, fetcher).catch(() => null);
+    deps.onCandles?.(instrumentKey(ticker.instrument), { m15 }, openInterest);
     const check = validateFuturesPrice(ticker);
     if (!check.ok) throw new MarketDataError(`${candidate.symbol} perpetual last price diverges ${((check.divergence ?? 0) * 100).toFixed(2)}% from mark`, "validation", "validation");
     const priceValidation: PriceValidation = {

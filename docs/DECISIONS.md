@@ -19,6 +19,7 @@
 ### Catatan D-01: VPS di AppVerse
 **2026-12-25, operator: tetap AppVerse, uji 1 bulan dulu.** Konsekuensi:
 - Bulan pertama = uji host dan stabilitas (soak), bukan bukti strategi. Fase 7 tetap butuh ≥ 8–12 minggu dan ≥ 200 trade.
+- Batas biaya bulan 1 (operator): **total < Rp100.000**. LLM mati selama bulan 1; data, DB, dan training gratis; seluruh batas untuk VPS.
 - Host dianggap sementara: seluruh state di satu file SQLite, pindah host = salin backup lalu jalankan ulang. Ledger dan hitungan periode ikut pindah.
 
 Dicek 2026-12-25: VPS di `appverse.id/marketplace` berupa listing penjual pihak ketiga (akun DigitalOcean/Alibaba/Tencent, garansi "replace akun"), semua tercatat habis; satu listing sudah lewat masa berlaku. `appverse.id/vps` tidak bisa dibuka (403), jadi produk VPS resmi **belum diketahui**.

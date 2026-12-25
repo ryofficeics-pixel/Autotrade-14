@@ -8,7 +8,7 @@ import type { SystemRegime } from "./regime";
 /** Calibrated probability that the target is reached before the stop. Quality scores must never be passed here. */
 export interface Prediction { modelId: string; pTarget: number }
 
-export interface SignalPlan { side: Side; type: "MARKET" | "LIMIT"; entry: number; stop: number; target: number; setup: string; quality: number; roundTripCost: number; grossRR: number; netRR: number }
+export interface SignalPlan { side: Side; type: "MARKET" | "LIMIT"; entry: number; stop: number; target: number; setup: string; quality: number; /** Expected funding over the holding period as a fraction of notional, never negative. */ funding: number; grossRR: number; netRR: number }
 export interface GateResult { passed: boolean; checks: Check[]; plan: SignalPlan | null }
 
 /**
@@ -18,7 +18,8 @@ export interface GateResult { passed: boolean; checks: Check[]; plan: SignalPlan
 export function evaluateSignal(result: ScanResult, context: { regime: SystemRegime; eligible: boolean; prediction: Prediction | null; config: RiskConfig }): GateResult {
   const checks: Check[] = [];
   const check = (rule: string, ok: boolean, observed: Check["observed"], limit: Check["limit"]) => { checks.push({ rule, ok, observed, limit }); return ok; };
-  check("DATA", result.status !== "INVALID" && result.status !== "DEGRADED_DATA", result.status, "valid data");
+  // INVALID means the setup has blockers, reported by SETUP below; bad candles never get this far.
+  check("DATA", result.status !== "DEGRADED_DATA", result.priceValidationStatus ?? result.status, "price confirmed by a second source");
   check("UNIVERSE", context.eligible, context.eligible ? "eligible" : "not in today's universe", "eligible");
   check("REGIME", context.regime !== "ABNORMAL", context.regime, "not ABNORMAL");
   const directional = result.direction === "LONG" || (result.direction === "SHORT" && result.marketType === "USDT_PERPETUAL");
@@ -40,6 +41,6 @@ export function evaluateSignal(result: ScanResult, context: { regime: SystemRegi
   } else checks.push({ rule: "EV", ok: true, observed: "NOT_EVALUATED", limit: "no calibrated model" });
   return {
     passed: checks.every((item) => item.ok), checks,
-    plan: { side: result.direction as Side, type: result.entryType as "MARKET" | "LIMIT", entry: result.entry, stop: result.stopLoss, target: result.takeProfit1, setup: result.setup.type, quality: result.setup.qualityScore, roundTripCost: cost, grossRR, netRR },
+    plan: { side: result.direction as Side, type: result.entryType as "MARKET" | "LIMIT", entry: result.entry, stop: result.stopLoss, target: result.takeProfit1, setup: result.setup.type, quality: result.setup.qualityScore, funding: Math.max(0, costs.estimatedFundingCostPct ?? 0) / 100, grossRR, netRR },
   };
 }
