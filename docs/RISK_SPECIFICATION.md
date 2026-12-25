@@ -1,0 +1,86 @@
+# Risk Specification
+
+Deterministik. ML/LLM/UI tidak bisa melewati. Semua angka dapat dikonfigurasi (tersimpan berversi), PROVISIONAL sampai disetujui.
+
+## 1. Parameter baseline (modal 400 USDT)
+| ID | Parameter | Nilai |
+|---|---|---|
+| R-01 | Risk per trade | 0.75% equity berjalan (3 USDT awal) |
+| R-02 | Posisi maks | 3 (≤ 2 spot, ≤ 1 futures) |
+| R-03 | Open risk agregat | ≤ 2.25% |
+| R-04 | Alokasi wallet | 200 spot / 200 futures, terpisah |
+| R-05 | Notional maks per posisi spot | 50% wallet spot |
+| R-06 | Leverage | ≤ 2x, isolated |
+| R-07 | Margin futures maks per posisi | 50% wallet futures |
+| R-08 | Daily loss stop | 3% |
+| R-09 | Drawdown pause | 10% dari peak |
+| R-10 | Loss beruntun | 3 → cooldown 4 jam |
+| R-11 | Cooldown instrumen setelah stop | 4 jam |
+| R-12 | Posisi searah berkorelasi | lihat §4 |
+| R-13 | Min R:R gross | 1.5 |
+| R-14 | Jarak stop sah | 0.5%–8% |
+
+## 2. Profil shadow
+| Profil | Risk/trade |
+|---|---|
+| A | 0.50% |
+| B (utama) | 0.75% |
+| C | 2.00% (pembanding, bukan default) |
+
+Data, sinyal, fill model sama; modal, posisi, ledger, breaker terpisah. Untuk C, R-03 = 6%.
+
+## 3. Sizing
+```
+risk_usdt = equity × R-01
+d = |entry − stop| / entry
+c = fee_in + fee_out + slippage×2 + max(0, funding ekspektasi)
+N = risk_usdt / (d + c)
+N = min(N, cap posisi, cash/margin tersedia, batas likuiditas)
+qty = floor(N / entry, stepSize)
+tolak bila qty < minQty, N < minNotional, atau sisa open risk tidak cukup
+```
+Leverage hanya mengurangi margin, **tidak** menambah risk_usdt. Alokasi futures bukan kewajiban dipakai.
+
+**Konsekuensi yang harus diketahui:** median stop scanner 1.26% → N spot = 3/(0.0126+0.003) ≈ 192 USDT. Dengan cap R-05 = 100 USDT, risiko nyata ≈ 1.56 USDT (0.39%), bukan 0.75%. Profil C juga akan sering terpotong cap. Laporan wajib menampilkan risiko rencana **dan** risiko nyata. (D-05)
+
+Futures: verifikasi harga likuidasi berada di luar stop dengan buffer ≥ 2× jarak stop; bila tidak, kurangi leverage atau tolak.
+
+## 4. Korelasi dan konsentrasi
+- Korelasi return 1h 30 hari antar kandidat dan posisi terbuka.
+- ρ ≥ 0.8 dan searah = satu klaster; open risk klaster ≤ 1× R-01.
+- Tiga altcoin long dihitung sebagai eksposur BTC: total net beta-BTC ≤ 1.5× equity.
+- Simbol sama di spot dan futures searah = satu klaster.
+- Data korelasi tidak cukup → anggap berkorelasi.
+
+## 5. Daily loss dan drawdown
+- Equity = cash + nilai aset spot (bid) + wallet futures + unrealized (mark), dikurangi estimasi biaya tutup.
+- Basis harian: equity 00:00 UTC (07:00 WIB). Unrealized **dihitung**.
+- R-08 kena: tidak ada entry sampai hari UTC berikutnya. Posisi terbuka tetap dikelola.
+- R-09 kena: HALTED; lanjut hanya dengan perintah operator + catatan.
+- Peringatan pada 50% limit.
+
+## 6. Breaker
+| Pemicu | Efek | Reset |
+|---|---|---|
+| Daily loss | blok entry | hari baru |
+| Drawdown | halt | operator |
+| Loss beruntun | cooldown | waktu |
+| Data basi/gagal | blok entry | otomatis setelah sehat 5 menit |
+| Invariant ledger / gagal tulis | halt total | operator + perbaikan |
+| Restart loop (3× / 15 menit) | disable entry | operator |
+| Kill switch | blok entry; opsi tutup semua di harga pasar simulasi | operator |
+
+Breaker disimpan di DB; restart tidak meresetnya. Backtest tidak boleh menulis state breaker paper.
+
+## 7. Akuntansi
+- **Spot:** cash + inventory aset; cash dicadangkan untuk order terbuka; tanpa leverage.
+- **Futures:** wallet, margin terpakai, realized, unrealized (mark), funding, fee.
+- Ledger double-entry, append-only.
+- Invariant tiap commit: jumlah entri = 0; saldo = turunan ledger; cash ≥ 0; margin ≤ wallet; posisi ↔ fill konsisten.
+
+## 8. Tolak entry
+Breaker aktif · data tidak valid/basi · instrumen tak eligible · R:R/EV gagal · stop di luar R-14 · di bawah min notional · limit posisi/risk/klaster · sudah ada posisi di instrumen · cooldown · config tidak valid.
+Setiap penolakan dicatat: rule, nilai terukur, batas.
+
+## 9. Perubahan parameter
+Hanya operator, menjadi `config_version` baru, berlaku untuk entry berikutnya. Tidak boleh melonggarkan stop posisi terbuka. Perubahan selama masa validasi **mereset** hitungan periode.
