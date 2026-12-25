@@ -58,6 +58,12 @@ describe("minute bars", () => {
 });
 
 describe("Gate contracts that trade in fractions", () => {
+  it("skips book levels rounded to size 0; a side with only zeros or a negative size is no book", () => {
+    const side = (sizes: number[], step: number) => sizes.map((s, i) => ({ s, p: String(100 + step * (i + 1)) }));
+    expect(parseBook({ asks: side([0, 5], 1), bids: side([3, 0], -1) }, 0.01, 0)).toEqual({ asks: [[102, 0.05]], bids: [[99, 0.03]], time: 0 });
+    expect(parseBook({ asks: side([0, 0], 1), bids: side([3], -1) }, 1, 0)).toBeNull();
+    expect(parseBook({ asks: side([-1], 1), bids: side([3], -1) }, 1, 0)).toBeNull();
+  });
   const contract = (over: object) => ({ name: "ETH_USDT", status: "trading", type: "direct", contract_type: "", quanto_multiplier: "0.01", order_price_round: "0.01", launch_time: 1, ...over });
   it("report minimum 0: one whole contract is used instead of dropping ETH, SOL and XRP", () => {
     expect(parseGateContract(contract({ order_size_min: 0, enable_decimal: true })).instrument).toMatchObject({ minQty: 0.01, stepSize: 0.01 });

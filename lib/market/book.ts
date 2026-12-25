@@ -1,6 +1,6 @@
 import { fetchJson, MarketDataError, type Fetcher } from "./http";
 import type { Instrument } from "./types";
-import { positiveNumber } from "./futures/types";
+import { finiteNumber, positiveNumber } from "./futures/types";
 
 /** Order-book snapshot in base units, best price first. `time` is when the response arrived: spot depth carries no timestamp. */
 export interface Book { bids: Array<[price: number, qty: number]>; asks: Array<[price: number, qty: number]>; time: number }
@@ -12,11 +12,13 @@ function levels(rows: unknown, scale: number): Array<[number, number]> | null {
   const out: Array<[number, number]> = [];
   for (const row of rows) {
     const [p, q] = Array.isArray(row) ? row : [(row as Record<string, unknown>)?.p, (row as Record<string, unknown>)?.s];
-    const price = positiveNumber(p), qty = positiveNumber(q);
-    if (price === null || qty === null) return null;
+    const price = positiveNumber(p), qty = finiteNumber(q);
+    if (price === null || qty === null || qty < 0) return null;
+    // Gate rounds sizes below one contract to 0: skip the level, so depth is understated, never overstated.
+    if (qty === 0) continue;
     out.push([price, qty * scale]);
   }
-  return out;
+  return out.length ? out : null;
 }
 
 export function parseBook(payload: unknown, scale: number, time: number): Book | null {

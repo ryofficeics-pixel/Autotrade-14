@@ -36,7 +36,8 @@ Syarat sebelum dipakai: akses root · region non-US (Singapore/Tokyo) · Binance
 | P-03 | Tanpa model terkalibrasi, gate EV dicatat `NOT_EVALUATED` dan tidak memblokir | tanpa ini baseline tidak pernah trading; tidak dihitung sebagai bukti positif |
 | P-04 | Order entry dan posisi satu baris di tabel `positions` | satu order entry per posisi; dua tabel hanya menambah sinkronisasi |
 | P-05 | Beta tidak diketahui = 2 | konservatif |
-| P-06 | Universe bisa < 100 | cek live 2026-12-25: 31 spot dan 30 perp Gate lolos batas $5M |
+| P-06 | Universe bisa < 100 | cek live 2026-12-25: 31 spot dan 35 perp Gate lolos batas $5M |
+| P-07 | Kontrak Gate dengan ukuran desimal diperlakukan minimum dan kelipatan 1 kontrak | order pecahan < 1 kontrak tidak didukung endpoint data yang dipakai; selalu sah di exchange |
 
 ## OPEN — butuh jawaban operator
 | ID | Pertanyaan | Rekomendasi | Alternatif | Batas |
