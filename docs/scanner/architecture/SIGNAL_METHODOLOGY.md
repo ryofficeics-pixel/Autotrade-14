@@ -1,4 +1,6 @@
-# Signal methodology (v6.1.1)
+# Signal methodology (v6.1.2)
+
+v6.1.2 changes inputs only: a scan rejects an instrument whose 15m, 1h or 4h window is stale (older than one interval + 60 s) or has a missing candle; stale BTC/ETH candles give no market context. Rules, weights and thresholds equal v6.1.1.
 
 v6.1.1 changes inputs only: real funding intervals on Binance USD-M, and a universe without dead pairs, tokenized stocks or non-crypto contracts. Rules, weights and thresholds equal v6.1.0. Backtests take the interval from settlement history and a fixed symbol list, so the published results are not affected.
 

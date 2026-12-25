@@ -9,7 +9,6 @@ import { excludedBase, finiteNumber, positiveNumber, type FundingPoint, type Fut
  * History limit: Gate serves at most the most recent 10,000 points per interval.
  */
 const BASE_URL = "https://api.gateio.ws/api/v4/futures/usdt";
-const GATE_INTERVAL: Record<KlineInterval, string> = { "15m": "15m", "1h": "1h", "4h": "4h" };
 
 export function parseGateContract(row: unknown): { instrument: Instrument | null; reason?: string; symbol: string } {
   if (!row || typeof row !== "object") return { instrument: null, reason: "malformed", symbol: "?" };
@@ -155,7 +154,7 @@ export const gateUsdtProvider: FuturesProvider = {
     }
   },
   async getKlines(instrument: Instrument, interval: KlineInterval, limit: number, fetcher: Fetcher = fetch): Promise<Candle[]> {
-    const url = `${BASE_URL}/candlesticks?contract=${instrument.nativeSymbol}&interval=${GATE_INTERVAL[interval]}&limit=${Math.min(2_000, limit + 1)}`;
+    const url = `${BASE_URL}/candlesticks?contract=${instrument.nativeSymbol}&interval=${interval}&limit=${Math.min(2_000, limit + 1)}`;
     const candles = sanitizeCandles(await candlesRequest(url, instrument, interval, `GateFutures ${instrument.nativeSymbol} ${interval} klines`, fetcher)).candles;
     if (candles.length === 0) throw new Error(`Gate returned no completed ${interval} candles for ${instrument.nativeSymbol}`);
     return candles.slice(-limit);
@@ -192,7 +191,7 @@ export const gateUsdtProvider: FuturesProvider = {
     const step = INTERVAL_MS[interval] * 1_000;
     for (let from = start; from < end; from += step) {
       const to = Math.min(end, from + step - 1);
-      const url = `${BASE_URL}/candlesticks?contract=${instrument.nativeSymbol}&interval=${GATE_INTERVAL[interval]}&from=${Math.floor(from / 1_000)}&to=${Math.floor(to / 1_000)}`;
+      const url = `${BASE_URL}/candlesticks?contract=${instrument.nativeSymbol}&interval=${interval}&from=${Math.floor(from / 1_000)}&to=${Math.floor(to / 1_000)}`;
       candles.push(...await candlesRequest(url, instrument, interval, `GateFutures research ${instrument.nativeSymbol} ${interval}`, fetcher));
     }
     return sanitizeCandles(candles.filter((candle) => candle.closeTime <= end).sort((a, b) => a.openTime - b.openTime), end + 1).candles;

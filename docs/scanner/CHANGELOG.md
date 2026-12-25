@@ -1,5 +1,10 @@
 # Changelog
 
+## AT14 · 2026-12-25 · `SIGNAL_VERSION` v6.1.2 (inputs only)
+Fixed
+- Scans no longer analyse stale or gapped candle windows (A-03, A-04); the instrument is reported as failed.
+- Backtest: no fill beyond the stop or target (A-01), no take-profit on the bar that fills a limit (A-02), and a limit must be traded through, not touched. Earlier published backtest numbers used the old fills and are slightly optimistic.
+
 ## 6.10.1 — 2026-12-24 · `SIGNAL_VERSION` unchanged (v6.1.1)
 Fixed
 - Non-ASCII Binance spot pairs (e.g. `币安人生USDT`) are excluded before selection. They always failed validation, wasting a scan slot and marking the scan "Degraded".

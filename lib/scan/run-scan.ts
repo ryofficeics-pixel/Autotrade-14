@@ -14,6 +14,7 @@ import { getNewListingAnnouncementsWithHealth, type ListingAnnouncement } from "
 import { computeBreadth, type BreadthSnapshot } from "../analytics/breadth";
 import { getBtcRegime, type BtcRegime } from "../analytics/btc-regime";
 import { buildDerivativesContext, validateFuturesPrice } from "../signals/derivatives";
+import { assertUsable } from "../market/freshness";
 import { mapWithConcurrency } from "./concurrency";
 
 export const SCHEMA_VERSION = 2;
@@ -239,12 +240,14 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
   }
   if (provider) perpJobs.unshift(...futuresCandidates.map((candidate) => ({ candidate, ticker: futuresBySymbol.get(candidate.symbol)!, provider })));
 
+  /** Market context from stale or gapped candles is no context. */
+  const usableContext = (symbol: string) => getMultiTimeframeKlines(symbol, fetcher).then((candles) => { assertUsable(symbol, candles, now()); return candles; }).catch(() => null);
   // Stage 2: metadata, cross-reference and market context.
   const [gate, spotInstruments, btc, eth, btcRegimeResult] = await Promise.all([
     wantSpot ? fetchGateTickers(fetcher) : Promise.resolve({ prices: new Map<string, number>(), health: notConfigured }),
     wantSpot ? getSpotInstruments(spotCandidates.map((candidate) => candidate.symbol), fetcher) : Promise.resolve({ instruments: new Map<string, Instrument>(), health: notConfigured }),
-    getMultiTimeframeKlines("BTCUSDT", fetcher).catch(() => null),
-    getMultiTimeframeKlines("ETHUSDT", fetcher).catch(() => null),
+    usableContext("BTCUSDT"),
+    usableContext("ETHUSDT"),
     wantSpot ? getBtcRegime(fetcher, now()).then((value) => ({ value, error: value ? null : "BTC daily history short, gapped or stale" }), (error) => ({ value: null, error: errorMessage(error) })) : Promise.resolve({ value: null, error: null }),
   ]);
   const btcRegime = btcRegimeResult.value;
@@ -294,6 +297,7 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
     if (job.marketType === "SPOT" && job.venue === "GATE") {
       const snapshot = await getGateSpotSnapshot(job.symbol, fetcher);
       const candles = await getGateSpotMultiTimeframe(snapshot.instrument.nativeSymbol, fetcher);
+      assertUsable(job.symbol, candles, now());
       const perp = futuresBySymbol.get(job.symbol) ?? secondaryBySymbol.get(job.symbol);
       const reference = perp?.lastPrice ?? null;
       const discrepancy = reference ? Math.abs(snapshot.lastPrice - reference) / reference : null;
@@ -326,6 +330,7 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
       // BTC and ETH were loaded moments ago for market context: do not request them twice.
       const loaded = candidate.symbol === "BTCUSDT" ? btc : candidate.symbol === "ETHUSDT" ? eth : null;
       const candles = loaded ?? await getMultiTimeframeKlines(candidate.symbol, fetcher);
+      assertUsable(candidate.symbol, candles, now());
       if (sampleable) samples.set(candidate.symbol, { h1: candles.h1, h4: candles.h4 });
       const priceValidation = validatePrice(candidate.lastPrice, gate.prices.get(candidate.symbol) ?? null, candles.h1);
       if (priceValidation.priceValidationStatus === "PRICE_MISMATCH") throw new MarketDataError(`${candidate.symbol} failed cross-exchange price validation`, "validation", "validation");
@@ -355,6 +360,7 @@ async function scanInner(params: ScanParams, deps: ScanDeps, telemetry: RequestT
       perpProvider.getKlines(ticker.instrument, "1h", KLINES_LIMIT, fetcher),
       perpProvider.getKlines(ticker.instrument, "4h", KLINES_LIMIT, fetcher),
     ]);
+    assertUsable(candidate.symbol, { m15, h1, h4 }, now());
     if (sampleable && !samples.has(candidate.symbol)) samples.set(candidate.symbol, { h1, h4 });
     const openInterest = await perpProvider.getOpenInterestHistory(ticker.instrument, 25, fetcher).catch(() => null);
     const check = validateFuturesPrice(ticker);

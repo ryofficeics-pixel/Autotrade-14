@@ -178,7 +178,7 @@ export function sanitizeCandles(candles: Candle[], now = Date.now()): { candles:
   return { candles: result, duplicates, outOfOrder, open };
 }
 
-export const INTERVAL_MS: Record<KlineInterval, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000 };
+export const INTERVAL_MS: Record<KlineInterval, number> = { "1m": 60_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 
 /** Count missing intervals between consecutive candles. */
 export function countGaps(candles: Candle[], interval: KlineInterval): number {
@@ -203,6 +203,27 @@ export async function getKlines(symbol: string, interval: KlineInterval, limit =
   const parsed = sanitizeCandles(payload.map(parseCandle).filter((candle): candle is Candle => candle !== null)).candles;
   if (parsed.length === 0) throw new Error(`Binance returned no completed ${interval} candles for ${symbol}`);
   return parsed.slice(-limit);
+}
+
+/** Completed candles in [startTime, endTime]. An empty result means none closed yet; a bad page throws. */
+export async function getSpotHistoricalKlines(symbol: string, interval: KlineInterval, startTime: number, endTime: number, fetcher: Fetcher = fetch): Promise<Candle[]> {
+  const candles: Candle[] = [];
+  let cursor = startTime;
+  while (cursor < endTime) {
+    const url = `${BASE_URL}/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${cursor}&endTime=${endTime}&limit=1000`;
+    const payload = await fetchJson(url, { source: `Binance history ${symbol} ${interval}`, timeoutMs: 10_000, retries: 2, fetcher });
+    if (!Array.isArray(payload) || payload.length === 0) break;
+    const rows = payload.map(parseCandle);
+    if (rows.includes(null)) throw new Error(`Malformed ${interval} rows returned for ${symbol}`);
+    const page = (rows as Candle[]).filter((candle) => candle.closeTime <= endTime);
+    if (page.length === 0) break;
+    candles.push(...page);
+    const next = page.at(-1)!.openTime + INTERVAL_MS[interval];
+    if (next <= cursor) throw new Error(`Pagination stalled for ${symbol} ${interval}`);
+    cursor = next;
+    if (payload.length < 1000) break;
+  }
+  return sanitizeCandles(candles.sort((a, b) => a.openTime - b.openTime), endTime + 1).candles;
 }
 
 export async function getMultiTimeframeKlines(symbol: string, fetcher: Fetcher = fetch) {

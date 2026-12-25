@@ -2,9 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { Candle, KlineInterval } from "@/lib/market/types";
-import { fetchJson } from "@/lib/market/http";
-import { INTERVAL_MS, parseCandle, sanitizeCandles } from "@/lib/market/binance";
+import { getSpotHistoricalKlines, INTERVAL_MS } from "@/lib/market/binance";
 import { binanceUsdmProvider, gateUsdtProvider, type FuturesProvider } from "@/lib/market/futures";
 import { SIGNAL_VERSION, type EvidenceFamilies } from "@/lib/scoring";
 import type { BacktestMetrics } from "@/research/backtest/metrics";
@@ -39,24 +37,6 @@ const config = {
   ablation: process.argv.includes("--ablation"),
 };
 
-async function fetchSpotHistory(symbol: string, interval: KlineInterval, startTime: number, endTime: number): Promise<Candle[]> {
-  const candles: Candle[] = [];
-  let cursor = startTime;
-  while (cursor < endTime) {
-    const url = `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${cursor}&endTime=${endTime}&limit=1000`;
-    const payload = await fetchJson(url, { source: `Binance research ${symbol} ${interval}`, timeoutMs: 10_000, retries: 2 });
-    if (!Array.isArray(payload) || payload.length === 0) break;
-    const page = payload.map(parseCandle).filter((candle): candle is Candle => candle !== null && candle.closeTime <= endTime);
-    if (page.length === 0) throw new Error(`No valid ${interval} rows returned for ${symbol}`);
-    candles.push(...page);
-    const next = page.at(-1)!.openTime + INTERVAL_MS[interval];
-    if (next <= cursor) throw new Error(`Pagination stalled for ${symbol} ${interval}`);
-    cursor = next;
-    if (payload.length < 1000) break;
-  }
-  return sanitizeCandles(candles.sort((a, b) => a.openTime - b.openTime), endTime + 1).candles;
-}
-
 function fmt(value: number | null | undefined, digits = 3): string {
   return value === null || value === undefined || !Number.isFinite(value) ? "n/a" : value.toFixed(digits);
 }
@@ -76,7 +56,7 @@ async function main() {
 
   if (market === "spot") {
     for (const symbol of config.symbols) {
-      const [m15, h1, h4] = await Promise.all([fetchSpotHistory(symbol, "15m", start, end), fetchSpotHistory(symbol, "1h", start, end), fetchSpotHistory(symbol, "4h", start, end)]);
+      const [m15, h1, h4] = await Promise.all([getSpotHistoricalKlines(symbol, "15m", start, end), getSpotHistoricalKlines(symbol, "1h", start, end), getSpotHistoricalKlines(symbol, "4h", start, end)]);
       if (m15.length && h1.length && h4.length) series.set(symbol, { symbol, instrument: null, m15, h1, h4, funding: [] });
       console.log(`${symbol}: ${m15.length} 15m, ${h1.length} 1h, ${h4.length} 4h candles.`);
     }
