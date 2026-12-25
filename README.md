@@ -1,10 +1,20 @@
 # AUTOTRADE 14
 
-Sistem riset dan **paper trading** kripto otomatis berbantuan AI: Binance Spot + USDⓈ-M Futures, Top-100 per market, hybrid quant + ML + LLM selektif.
+Sistem riset dan **paper trading** kripto otomatis berbantuan AI: Binance Spot + USDⓈ-M Futures, Top-100 per market, sinyal quant deterministik; ML dan LLM direncanakan, belum ada.
 
-**Status: Fase 0 — dokumentasi. Belum ada kode. Coding baru mulai setelah operator menyetujui.**
+**Status: aplikasi paper trading jalan. Hasil dan yang belum selesai: [docs/PROGRESS.md](docs/PROGRESS.md).**
 
 > Tidak ada order sungguhan. Tidak ada API key exchange. Profitabilitas **belum terbukti**: backtest scanner dasar masih negatif.
+
+## Jalankan
+```
+npm ci && npm run build
+npm run check-host        # apakah mesin ini memenuhi syarat
+npm run worker            # proses paper trading, biarkan hidup
+npm start                 # UI di http://127.0.0.1:3000
+```
+Tombol kontrol butuh `OPERATOR_TOKEN` di `.env.local` (lihat `.env.example`). Pasang di VPS: [docs/SECURITY_OPERATIONS.md](docs/SECURITY_OPERATIONS.md).
+Test: `npm run typecheck`, `npm test`, `npm run e2e -- --trace off` (setelah build).
 
 ## Peta dokumen
 

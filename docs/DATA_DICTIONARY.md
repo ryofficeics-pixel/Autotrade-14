@@ -17,8 +17,7 @@
 | `/api/v3/ticker?windowSize=1h` | perubahan 1 jam | ✓ |
 | `/api/v3/klines` | OHLCV 15m/1h/4h/1d, 1m (recovery) | ✓ |
 | `/api/v3/exchangeInfo` | status, tick, step, minNotional | ✓ |
-| `/api/v3/ticker/bookTicker` | bid/ask | baru |
-| `/api/v3/depth` | depth kandidat | baru |
+| `/api/v3/depth` | bid/ask + depth: universe dan entry | ✓ |
 
 ### USDⓈ-M (`fapi.binance.com`)
 | Endpoint | Data | Status |
@@ -27,52 +26,50 @@
 | `/fapi/v1/premiumIndex` | mark, index, funding | ✓ |
 | `/fapi/v1/fundingInfo`, `/fundingRate` | interval, riwayat funding | ✓ |
 | `/futures/data/openInterestHist` | OI (riwayat terbatas di sisi Binance) | ✓ |
-| `/fapi/v1/ticker/bookTicker`, `/depth` | bid/ask, depth | baru |
-| `/fapi/v1/markPriceKlines` | mark historis | baru |
+| `/fapi/v1/depth` | bid/ask, depth | ✓ |
+| `/fapi/v1/markPriceKlines` | mark 1m | ✓ |
 | Leverage bracket | butuh API key → **tidak dipakai**; tabel maintenance margin konservatif manual | — |
 
-### WebSocket (baru)
-Kline, book ticker, mark price untuk posisi terbuka dan shortlist saja.
+### WebSocket
+Tidak dipakai (P-01).
 
 ### Lain
 Gate (fallback/cross-check, berlabel), Binance product tags (filter saham ter-tokenisasi), announcements (opsional).
 
-## 3. Freshness dan validasi (usulan)
+## 3. Freshness dan validasi
 | Data | Maks umur | Gagal → |
 |---|---|---|
 | Candle final | 1 interval + 60 dtk | skip instrumen |
 | Gap dalam window fitur | 0 | skip instrumen |
 | Harga/book saat entry | 5 dtk | tolak entry |
-| Mark posisi terbuka | 10 dtk | polling REST; > 60 dtk alarm |
+| Bar 1m posisi terbuka | 10 menit | `NEEDS_REVIEW` |
 | Funding | sampai settlement berikut | evidence MISSING |
 | exchangeInfo | 24 jam | tolak entry |
 | Selisih spot vs Gate | > 3% | tolak |
 | Selisih last vs mark | > 2% | tolak |
 
-## 4. Entitas
-| Tabel | Kolom inti |
+## 4. Tabel (`lib/store/db.ts`)
+| Tabel | Isi |
 |---|---|
-| `instruments` | key, filters, status, listed_at, updated_at |
-| `universe_snapshots` | date, market, key, rank, quote_vol, spread_bps, depth, eligible, reason |
-| `candles` | key, interval, open_time, OHLCV, quote_vol, taker_buy, source |
-| `funding_rates` | key, time, rate, interval_h |
-| `open_interest` | key, time, value |
-| `features` | key, candle_close, feature_version, vector(JSON) |
-| `models` | id, type, feature_version, train_range, metrics, sha256, status |
-| `predictions` | id, key, candle_close, model_id, p_up, p_down, p_neutral, p_tp, exp_ret, uncertainty |
-| `llm_calls` | id, provider, model, prompt_version, input_hash, response, valid, latency, tokens, cost |
-| `decisions` | id, profile, key, candle_close, signal_version, action, reasons[], refs |
-| `orders` | id, decision_id, side, type, qty, price, status, idempotency_key |
-| `fills` | id, order_id, qty, price, fee, slippage_bps, time, recovered |
-| `positions` | id, profile, key, side, qty, entry, stop, target, leverage, margin, status |
-| `ledger_entries` | id, profile, wallet(spot/futures), account, amount, asset, ref, time |
-| `equity_snapshots` | profile, time, equity, realized, unrealized, drawdown |
-| `risk_events` | time, profile, rule, observed, limit, effect |
-| `commands` | id, actor, command, params, time, result |
-| `system_events` | time, level, source, code, detail |
-| `config_versions` | id, json, sha256, activated_at |
+| `meta` | key/value: heartbeat, `unhealthy_at`, lock, hari backup |
+| `config_versions` | config risk (JSON), waktu aktif |
+| `universe` | hari, key, market, rank (null = tidak lolos), volume, spread bps, depth, alasan, instrumen (JSON) |
+| `candles` | OHLCV 15m tiap instrumen yang discan |
+| `open_interest` | key, waktu, nilai |
+| `scans` | satu baris per candle 15m: durasi, regime, jumlah, gagal, rincian alasan |
+| `signals` | tiap sinyal dengan trade plan: gate, plan, versi sinyal |
+| `decisions` | per sinyal × profil: ENTER/REJECT, semua check, versi config |
+| `accounts` | profil: equity, puncak, awal hari, awal hitungan loss streak |
+| `positions` | satu baris = satu order entry + posisinya |
+| `fills` | qty, harga, fee, maker, waktu, recovered |
+| `ledger` | double-entry, integer 1e-8 USDT, tiap `tx` berjumlah nol |
+| `equity` | equity per menit per profil |
+| `breakers` | jenis, sejak, sampai, dibersihkan |
+| `commands` | perintah operator + hasil |
+| `events` | log terstruktur |
 
-`candles`, `decisions`, `fills`, `ledger_entries`: append-only; koreksi lewat entri baru.
+`ledger`, `fills`, `signals`, `decisions`, `candles`: append-only, dijaga trigger DB.
+Akun ledger: `spot|futures : cash|reserved|position`, `capital`, `fees`, `funding`, `pnl`.
 
 ## 5. Retensi
-Ledger, keputusan, fill, universe: selamanya. Candle 15m/1h/4h: selamanya (basis backtest). Candle 1m: 30 hari. Depth/book mentah: tidak disimpan, hanya ringkasan saat keputusan.
+Semua tabel disimpan selamanya. Candle 1m dan book tidak disimpan.

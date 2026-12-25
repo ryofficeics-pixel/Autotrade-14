@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 export type Db = DatabaseSync;
 export const dbPath = (): string => resolve(process.env.AT14_DB ?? "data/at14.db");
@@ -40,13 +40,16 @@ CREATE TABLE positions (
   closed_at INTEGER, cursor INTEGER NOT NULL, mark REAL NOT NULL, exit_price REAL, exit_reason TEXT,
   pnl INTEGER NOT NULL DEFAULT 0, fees INTEGER NOT NULL DEFAULT 0, funding INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE INDEX positions_live ON positions (status);
+CREATE INDEX positions_closed ON positions (profile, closed_at);
 CREATE TABLE fills (
   id INTEGER PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id), kind TEXT NOT NULL, qty TEXT NOT NULL, price REAL NOT NULL,
   fee INTEGER NOT NULL, maker INTEGER NOT NULL, time INTEGER NOT NULL, recovered INTEGER NOT NULL) STRICT;
 CREATE TABLE ledger (
   id INTEGER PRIMARY KEY, tx INTEGER NOT NULL, profile TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, kind TEXT NOT NULL,
   position_id INTEGER, time INTEGER NOT NULL) STRICT;
-CREATE INDEX ledger_balance ON ledger (profile, account);
+CREATE INDEX ledger_tx ON ledger (tx);
+-- Running totals of ledger, written with it and audited against it.
+CREATE TABLE balances (profile TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (profile, account)) STRICT, WITHOUT ROWID;
 CREATE TABLE equity (profile TEXT NOT NULL, time INTEGER NOT NULL, equity INTEGER NOT NULL, PRIMARY KEY (profile, time)) STRICT, WITHOUT ROWID;
 CREATE TABLE breakers (
   id INTEGER PRIMARY KEY, profile TEXT NOT NULL, kind TEXT NOT NULL, since INTEGER NOT NULL, until INTEGER, detail TEXT NOT NULL, cleared_at INTEGER) STRICT;
@@ -89,9 +92,19 @@ export function transaction<T>(db: Db, run: () => T): T {
   }
 }
 
-export const all = <T>(db: Db, sql: string, ...params: Array<string | number | null>): T[] => db.prepare(sql).all(...params) as T[];
-export const one = <T>(db: Db, sql: string, ...params: Array<string | number | null>): T | undefined => db.prepare(sql).get(...params) as T | undefined;
-export const run = (db: Db, sql: string, ...params: Array<string | number | null>) => db.prepare(sql).run(...params);
+type Param = string | number | null;
+const statements = new WeakMap<Db, Map<string, StatementSync>>();
+/** Compiled once per handle. The SQL texts are constants, so the map stays small. */
+function prepare(db: Db, sql: string): StatementSync {
+  let cache = statements.get(db);
+  if (!cache) statements.set(db, cache = new Map());
+  let statement = cache.get(sql);
+  if (!statement) cache.set(sql, statement = db.prepare(sql));
+  return statement;
+}
+export const all = <T>(db: Db, sql: string, ...params: Param[]): T[] => prepare(db, sql).all(...params) as T[];
+export const one = <T>(db: Db, sql: string, ...params: Param[]): T | undefined => prepare(db, sql).get(...params) as T | undefined;
+export const run = (db: Db, sql: string, ...params: Param[]) => prepare(db, sql).run(...params);
 
 export const getMeta = (db: Db, key: string): string | null => one<{ value: string }>(db, "SELECT value FROM meta WHERE key = ?", key)?.value ?? null;
 export const setMeta = (db: Db, key: string, value: string) => run(db, "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value);

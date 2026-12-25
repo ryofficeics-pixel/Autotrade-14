@@ -12,8 +12,8 @@ import type { SignalPlan } from "./gates";
 
 export interface EntryInput {
   profile: string; signalId: number; key: string; instrument: Instrument; plan: SignalPlan; config: RiskConfig; configId: number; now: number;
-  /** Live: the book fetched after the decision. Backtest: null, with `open` = the next bar's open. */
-  quote: { book: Book } | { open: number; volume: number };
+  /** Live: the book fetched after the decision. Backtest: the next bar's open, the last finished bar's volume and an assumed slippage. */
+  quote: { book: Book } | { open: number; volume: number; slippage: number };
   fees: { taker: number; maker: number };
   relationTo: (key: string) => Relation | null;
   btc: (key: string) => Relation | null;
@@ -32,7 +32,7 @@ export function enter(db: Db, input: EntryInput): { action: "ENTER" | "REJECT" |
     const long = plan.side === "LONG";
     const book = "book" in quote ? quote.book : null;
     const touch = "book" in quote ? (long ? quote.book.asks[0][0] : quote.book.bids[0][0]) : quote.open;
-    const slippage = Math.max(DEFAULT_SLIPPAGE, book ? spreadBps(book) / 20_000 : 0);
+    const slippage = "book" in quote ? Math.max(DEFAULT_SLIPPAGE, spreadBps(quote.book) / 20_000) : quote.slippage;
     const futures = instrument.marketType === "USDT_PERPETUAL";
     const funding = futures ? plan.funding : 0;
     const exposures = livePositions(db, profile).map((position): Exposure => {

@@ -1,9 +1,8 @@
 # Implementation Plan
 
-Tiap fase: rencana tugas rinci ditulis saat fase dimulai (`docs/superpowers/plans/`), TDD, PR kecil, laporan, persetujuan operator.
+Operator menyetujui coding lintas fase (2026-12-25). Status nyata tiap fase: `PROGRESS.md`.
 
-## Fase 0 — Audit dan dokumen ✅ menunggu review
-Exit: operator menyetujui mulai Fase 1. D-01, D-02, D-04, D-05 sudah diputuskan.
+## Fase 0 — Audit dan dokumen ✅
 
 ## Fase 1 — Fondasi, data, universe
 1. Cek VPS memenuhi syarat D-01 dan menjangkau Binance.

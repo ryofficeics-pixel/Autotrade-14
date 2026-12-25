@@ -34,6 +34,8 @@ test("a stopped worker and missing paper data are said plainly", async ({ page }
   await mock(page, { ...paperState(), heartbeat: Date.now() - 600_000 });
   await page.goto("/#/positions");
   await expect(page.getByRole("alert").filter({ hasText: "worker stopped" })).toContainText("10m ago");
+  await page.goto("/#/overview");
+  await expect(page.getByRole("article", { name: "Profile A" })).toContainText("Not running");
   await page.unrouteAll();
   await mock(page, { error: "The paper worker has not run yet: no database" }, 503);
   await page.goto("/");

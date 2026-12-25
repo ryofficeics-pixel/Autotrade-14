@@ -1,4 +1,4 @@
-import { all, one, run, type Db } from "../store/db";
+import { all, one, run, transaction, type Db } from "../store/db";
 
 /**
  * Double-entry ledger in 1e-8 USDT. Assets are positive; `capital`, `fees`, `funding` and `pnl` balance them, so every
@@ -13,12 +13,17 @@ export function post(db: Db, profile: string, kind: string, time: number, entrie
   if (rows.reduce((sum, [, amount]) => sum + amount!, 0) !== 0) throw new Error(`Ledger ${kind}: entries do not balance`);
   if (rows.length === 0) return;
   const tx = (one<{ tx: number | null }>(db, "SELECT MAX(tx) AS tx FROM ledger")!.tx ?? 0) + 1;
-  for (const [account, amount] of rows) run(db, "INSERT INTO ledger (tx, profile, account, amount, kind, position_id, time) VALUES (?, ?, ?, ?, ?, ?, ?)", tx, profile, account, amount!, kind, positionId, time);
+  transaction(db, () => {
+    for (const [account, amount] of rows) {
+      run(db, "INSERT INTO ledger (tx, profile, account, amount, kind, position_id, time) VALUES (?, ?, ?, ?, ?, ?, ?)", tx, profile, account, amount!, kind, positionId, time);
+      run(db, "INSERT INTO balances VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET amount = amount + excluded.amount", profile, account, amount!);
+    }
+  });
 }
 
 export function balances(db: Db, profile: string): Record<Account, number> {
   const out: Record<Account, number> = { "spot:cash": 0, "spot:reserved": 0, "spot:position": 0, "futures:cash": 0, "futures:reserved": 0, "futures:position": 0, capital: 0, fees: 0, funding: 0, pnl: 0 };
-  for (const row of all<{ account: Account; amount: number }>(db, "SELECT account, SUM(amount) AS amount FROM ledger WHERE profile = ? GROUP BY account", profile)) out[row.account] = row.amount;
+  for (const row of all<{ account: Account; amount: number }>(db, "SELECT account, amount FROM balances WHERE profile = ?", profile)) out[row.account] = row.amount;
   return out;
 }
 
@@ -26,6 +31,7 @@ export function balances(db: Db, profile: string): Record<Account, number> {
 export function invariantProblems(db: Db, profile: string): string[] {
   const problems: string[] = [];
   const balance = balances(db, profile);
+  for (const row of all<{ account: Account; amount: number }>(db, "SELECT account, SUM(amount) AS amount FROM ledger WHERE profile = ? GROUP BY account", profile)) if (row.amount !== balance[row.account]) problems.push(`${row.account} balance differs from the ledger`);
   if (Object.values(balance).reduce((sum, value) => sum + value, 0) !== 0) problems.push("ledger does not sum to zero");
   if (one(db, "SELECT tx FROM ledger WHERE profile = ? GROUP BY tx HAVING SUM(amount) <> 0 LIMIT 1", profile)) problems.push("a ledger transaction does not balance");
   for (const wallet of ["spot", "futures"] as const) {

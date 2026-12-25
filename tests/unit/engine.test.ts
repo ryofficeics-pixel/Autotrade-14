@@ -38,6 +38,10 @@ describe("ledger", () => {
     expect(() => run(db, "UPDATE ledger SET amount = 0")).toThrow(/append-only/);
     expect(() => run(db, "DELETE FROM ledger")).toThrow(/append-only/);
   });
+  it("detects a running balance that disagrees with the ledger", () => {
+    run(db, "UPDATE balances SET amount = amount + 1 WHERE profile = 'B' AND account = 'spot:cash'");
+    expect(invariantProblems(db, "B")).toContain("spot:cash balance differs from the ledger");
+  });
   it("detects a position that disagrees with the books", () => {
     const { id } = enter();
     sound();

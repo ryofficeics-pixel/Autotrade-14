@@ -1,17 +1,17 @@
 # Architecture
 
-Status: USULAN. Status tiap butir D-xx ada di `DECISIONS.md`.
+Status: sesuai kode per 2026-12-25; butir bertanda *belum ada* masih rencana. Keputusan: `DECISIONS.md`.
 
 ## 1. Prinsip
 - Modular monolith, satu repo, satu bahasa runtime (TypeScript).
-- Core (sinyal, risk, fill, ledger) = fungsi murni: waktu, data, config masuk sebagai argumen. Tanpa I/O.
+- Sinyal, risk, fill = fungsi murni. Engine dan ledger = fungsi di atas handle SQLite. Waktu, harga, dan config selalu masuk sebagai argumen; tidak ada panggilan jaringan di core.
 - Satu jalur kode untuk backtest, shadow, dan paper.
 - Tanpa Kafka, Redis, Kubernetes, microservice, database kedua.
 
 ## 2. Proses (D-01, D-02)
 ```
 VPS non-US (D-01)
-├─ worker  : ingest, scheduler, keputusan, risk, paper engine  (SATU penulis DB)
+├─ worker  : scan, keputusan, risk, paper engine  (SATU penulis DB, selain antrean commands)
 ├─ web     : next start — UI + API baca; perintah operator masuk tabel commands
 └─ data/at14.db (SQLite, WAL)  + backup harian
 Akses ponsel: jaringan privat (D-06)
@@ -22,7 +22,7 @@ Trainer ML: skrip Python offline (D-03), membaca ekspor dataset, menghasilkan ar
 
 ## 3. Alur
 ```
-Binance REST/WS ─► adapter ─► normalize/validate ─► store
+Binance/Gate REST ─► adapter ─► normalize/validate ─► store
                                                      │
         universe(harian) ◄───────────────────────────┤
                                                      ▼
@@ -38,54 +38,52 @@ Binance REST/WS ─► adapter ─► normalize/validate ─► store
 ## 4. Modul
 | Path (target) | Isi | Asal |
 |---|---|---|
-| `lib/market/` | Adapter, validasi, http, stream | scanner + baru |
+| `lib/market/` | Adapter, validasi, freshness, book, bar 1m | scanner + baru |
 | `lib/universe/` | Eligibility, ranking, snapshot | baru |
 | `lib/indicators.ts`, `lib/analytics/` | Fitur, regime | scanner |
 | `lib/scoring.ts`, `lib/signals/` | Baseline, biaya | scanner |
-| `lib/prediction/` | Feature vector, inferensi, kalibrasi | baru |
-| `lib/ai/` | Adapter provider, skema, budget, cache | baru |
+| `lib/prediction/`, `lib/ai/`, `ml/` | *belum ada*, lihat `PROGRESS.md` | — |
+| `lib/paper/` | Snapshot untuk UI, validasi command, token | baru |
 | `lib/decision/` | EV, gate, alasan | baru |
 | `lib/risk/` | Sizing, limit, breaker | baru |
 | `lib/execution/` | Fill model, spot, futures | baru (dari simulator) |
 | `lib/portfolio/` | Ledger, posisi, profil | baru |
 | `lib/store/` | Skema, migrasi, query | baru |
 | `worker/` | Loop, scheduler, recovery | baru |
-| `research/`, `ml/` | Backtest, training | scanner + baru |
+| `research/` | Backtest sinyal dan portfolio | scanner + baru |
 | `app/`, `components/` | UI + API | scanner + baru |
 
-Aturan dependensi: core tidak mengimpor adapter, DB, atau UI. UI tidak menghitung ulang skor atau P&L.
+Aturan dependensi: sinyal/risk/fill tidak mengimpor adapter jaringan, DB, atau UI. UI tidak menghitung ulang skor atau P&L.
 
 ## 5. Siklus worker
+Satu loop berurutan (`worker/index.ts`); tidak ada pekerjaan paralel yang menyentuh posisi.
+
 | Pemicu | Kerja |
 |---|---|
-| 00:05 UTC | Universe, filter exchange, snapshot, rekonsiliasi, backup |
-| Candle 15m tutup (+ jeda 5 dtk) | Fetch, validasi, fitur, keputusan, order |
-| Stream harga/mark | SL/TP, likuidasi, unrealized P&L |
-| Waktu funding | Debit/kredit posisi futures |
-| Tiap 1 menit | Heartbeat, health, breaker |
+| Tiap detik | Jalankan command operator |
+| Tiap menit + 3 dtk | Cek jam exchange; bar 1m final → limit fill, funding, SL/TP/likuidasi/time stop; equity; breaker; audit ledger; heartbeat |
+| Siklus menit pertama tiap hari UTC | Universe baru, backup DB (simpan 14) |
+| Candle 15m tutup + 3 dtk | Scan universe, gate sinyal, risk per profil, book baru, fill |
 
-Semua pekerjaan berkunci idempoten: `(profile, instrument, signalVersion, candleCloseTime)`.
+Idempotensi dijaga DB: `scans.candle_close`, `signals (key, candle_close, signal_version)`, `decisions (signal_id, profile)` unik.
 
 ## 6. State
-**Order:** `NEW → ACCEPTED → PARTIAL → FILLED | CANCELLED | EXPIRED | REJECTED`.
-**Posisi:** `OPENING → OPEN → CLOSING → CLOSED | LIQUIDATED`.
-**Sistem:** `STARTING → RECOVERING → ACTIVE ⇄ PAUSED → HALTED`. Entry hanya di ACTIVE.
+**Order:** `WORKING → FILLED | CANCELLED | EXPIRED` (fill parsial tetap `WORKING`).
+**Trade (satu baris `positions`):** `PENDING → OPEN → CLOSED | LIQUIDATED`, `PENDING → CANCELLED`, `OPEN → NEEDS_REVIEW → OPEN`.
+**Entry diblok bila:** breaker aktif, data tidak sehat < 5 menit terakhir, ada `NEEDS_REVIEW`, keputusan > 5 menit setelah candle tutup, atau universe lebih tua dari kemarin.
 
 ## 7. Recovery
-1. Muat ledger; verifikasi saldo = jumlah entri.
-2. Untuk posisi terbuka, unduh candle 1m selama downtime; evaluasi SL/TP/likuidasi/funding berurutan dengan fill model konservatif; tandai `recovered`.
-3. Data tidak bisa dipulihkan → posisi `NEEDS_REVIEW`, entry diblok.
-4. Order entry tertunda yang kedaluwarsa dibatalkan.
-Trade hasil recovery dipisah dari statistik strategi.
+1. Tiap trade menyimpan `cursor` = bar 1m berikutnya yang belum diproses. Setelah mati, loop biasa melanjutkan dari situ dengan bar historis; tidak ada jalur kode khusus.
+2. Fill dari bar > 5 menit lalu ditandai `recovered`.
+3. Bar tidak tersedia > 10 menit → posisi `NEEDS_REVIEW`, order tertunda batal, entry diblok sampai operator menerima gap.
+4. Audit ledger tiap menit; pelanggaran → breaker `INVARIANT`.
+5. 3 start dalam 15 menit → breaker `RESTART_LOOP`.
 
 ## 8. Kegagalan
 | Kejadian | Perilaku |
 |---|---|
 | Sumber wajib gagal / basi | Tidak ada entry baru |
-| WS putus | Reconnect + backoff; polling REST; isi gap |
 | 429/418 | Patuhi Retry-After; 418 → berhenti memanggil |
-| 451 | Tidak retry; status HALTED untuk market itu |
-| ML artefak hilang/versi salah | Baseline saja bila profil mengizinkan, selain itu NO TRADE |
-| LLM gagal | Lanjut tanpa LLM, dicatat |
-| Tulis DB gagal / invariant ledger | HALTED |
-| Jam meleset > 1 dtk dari server exchange | PAUSED |
+| 451 | Binance futures → provider Gate, berlabel |
+| Tulis DB gagal | Proses keluar; supervisor menyalakan lagi |
+| Jam meleset > 1 dtk dari server exchange | Entry diblok sampai 5 menit sehat |

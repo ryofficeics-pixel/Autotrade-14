@@ -1,0 +1,21 @@
+[Unit]
+Description=Autotrade 14 paper worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=at14
+WorkingDirectory=/opt/autotrade-14
+ExecStart=/opt/autotrade-14/node_modules/.bin/tsx worker/index.ts
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=90
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/autotrade-14/data
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -42,7 +42,7 @@ export function PaperOverview({ paper, now, onGo }: { paper: Paper; now: number;
             <article className="card" key={account.profile} aria-label={`Profile ${account.profile}`}>
               <div className="card-head">
                 <h3>Profile {account.profile} <span className="quote">{frac(account.riskPerTrade, 2, false)} risk</span></h3>
-                <Tag tone={account.breakers.length || state.blocks.length ? "warn" : "pos"}>{account.breakers.length || state.blocks.length ? "▲ Entries blocked" : "● Active"}</Tag>
+                <Tag tone={problem ? "neg" : account.breakers.length || state.blocks.length ? "warn" : "pos"}>{problem ? "✕ Not running" : account.breakers.length || state.blocks.length ? "▲ Entries blocked" : "● Active"}</Tag>
               </div>
               <dl className="metrics">
                 <Metric label="Paper equity" value={usd(account.equity)} sub={`Started with ${usd(account.deposit)}`} />
@@ -52,7 +52,7 @@ export function PaperOverview({ paper, now, onGo }: { paper: Paper; now: number;
                 <Metric label="Loss today" value={frac(account.dailyLoss, 2, false)} sub={`Limit ${frac(limits.dailyLoss, 1, false)}`} />
                 <Metric label="Drawdown" value={frac(account.drawdown, 2, false)} sub={`Limit ${frac(limits.drawdown, 1, false)}`} />
               </dl>
-              <BlockList state={state} account={account} />
+              {!problem && <BlockList state={state} account={account} />}
             </article>
           ))}
         </div>

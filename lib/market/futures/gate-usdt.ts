@@ -26,7 +26,8 @@ export function parseGateContract(row: unknown): { instrument: Instrument | null
   if (excluded) return { instrument: null, reason: excluded, symbol: name };
   const multiplier = positiveNumber(item.quanto_multiplier);
   if (multiplier === null) return { instrument: null, reason: "missing contract multiplier", symbol: name };
-  const sizeMin = positiveNumber(item.order_size_min);
+  // Contracts that trade in fractions report a minimum of 0. Whole contracts are always valid there, so 1 is the safe minimum.
+  const sizeMin = item.enable_decimal === true && (item.order_size_min === 0 || item.order_size_min === "0") ? 1 : positiveNumber(item.order_size_min);
   const launch = positiveNumber(item.launch_time) ?? positiveNumber(item.create_time);
   return {
     symbol: name,

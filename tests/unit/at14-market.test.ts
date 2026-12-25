@@ -1,3 +1,4 @@
+import { parseGateContract } from "@/lib/market/futures/gate-usdt";
 import { describe, expect, it } from "vitest";
 import { candleProblem } from "@/lib/market/freshness";
 import { depthNotional, parseBook, spreadBps, takePrice } from "@/lib/market/book";
@@ -53,5 +54,17 @@ describe("minute bars", () => {
     expect(rate[0].funding).toBe(0.0001);
     expect(consecutive([bar(at)], [bar(at)], [], at * MIN, at * MIN + MIN)).toHaveLength(0);
     expect(consecutive([bar(at)], [bar(at)], [], at * MIN, at * MIN + 3 * MIN)).toHaveLength(1);
+  });
+});
+
+describe("Gate contracts that trade in fractions", () => {
+  const contract = (over: object) => ({ name: "ETH_USDT", status: "trading", type: "direct", contract_type: "", quanto_multiplier: "0.01", order_price_round: "0.01", launch_time: 1, ...over });
+  it("report minimum 0: one whole contract is used instead of dropping ETH, SOL and XRP", () => {
+    expect(parseGateContract(contract({ order_size_min: 0, enable_decimal: true })).instrument).toMatchObject({ minQty: 0.01, stepSize: 0.01 });
+  });
+  it("a missing minimum stays unknown", () => {
+    expect(parseGateContract(contract({ enable_decimal: true })).instrument!.minQty).toBeNull();
+    expect(parseGateContract(contract({ order_size_min: null, enable_decimal: true })).instrument!.minQty).toBeNull();
+    expect(parseGateContract(contract({ order_size_min: 0, enable_decimal: false })).instrument!.minQty).toBeNull();
   });
 });
