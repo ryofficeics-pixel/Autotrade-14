@@ -6,7 +6,13 @@ Sistem riset dan **paper trading** kripto otomatis berbantuan AI: Binance Spot +
 
 > Tidak ada order sungguhan. Tidak ada API key exchange. Profitabilitas **belum terbukti**: backtest scanner dasar masih negatif.
 
-## Jalankan
+## Jalankan di komputer sendiri (1 klik)
+Perlu Node 22.13 atau lebih baru. Klik dua kali `start.bat` (Windows) atau `start.command` (macOS); Linux: `npm run local`.
+- Menghentikan run sebelumnya, memasang paket dan build bila ada yang berubah, menyalakan worker + UI, lalu membuka browser. Data tetap ada di `data/`.
+- Token operator dibuat otomatis di `.env.local`.
+- Tiga kali start dalam 15 menit menyalakan breaker `RESTART_LOOP`: entry baru diblokir sampai Resume di Settings. Ini disengaja.
+
+## Jalankan manual
 ```
 npm ci && npm run build
 npm run check-host        # apakah mesin ini memenuhi syarat

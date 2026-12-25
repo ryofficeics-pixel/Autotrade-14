@@ -11,6 +11,7 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "worker": "tsx worker/index.ts",
+    "local": "node scripts/start-local.mjs",
     "check-host": "tsx scripts/check-host.ts",
     "backtest": "tsx scripts/backtest.ts",
     "e2e": "playwright test",
