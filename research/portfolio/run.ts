@@ -105,6 +105,7 @@ async function main() {
   signals.sort((a, b) => a.time - b.time || b.result.quoteVolume - a.result.quoteVolume);
 
   const btc = markets.get("spot:BTCUSDT")!.series, btcDaily = dailyFromIntraday(btc.h1, 3_600_000);
+  const btcKey = markets.get("spot:BTCUSDT")!.key;
   const byKey = new Map([...markets.values()].map((market) => [market.key, market]));
   const all20 = [...markets.values()];
   const db = openDb(":memory:"), profiles = Object.keys(config.profiles);
@@ -142,9 +143,12 @@ async function main() {
       regimes.set(id, regime);
       const history = (key: string) => windowAt(byKey.get(key)!.series.h1, time, CORRELATION_BARS + 1);
       const fee = signal.result.costs!.feeRatePerSide;
+      // The three profiles usually ask about the same pairs.
+      const known = new Map<string, ReturnType<typeof relation>>();
+      const related = (a: string, b: string) => { const id = `${a} ${b}`; if (!known.has(id)) known.set(id, relation(history(a), history(b))); return known.get(id)!; };
       for (const profile of profiles) {
         const { action, checks } = enter(db, { profile, signalId: id, key: market.key, instrument: market.instrument, plan: gate.plan!, config, configId, now: time, quote: { open: bar.open, volume: before.volume, slippage: DEFAULT_SLIPPAGE * costFactor },
-          fees: { taker: fee * costFactor, maker: (market.instrument.marketType === "SPOT" ? fee : Math.min(fee, 0.0002)) * costFactor }, relationTo: (key) => relation(history(market.key), history(key)), btc: (key) => relation(history(key), windowAt(btc.h1, time, CORRELATION_BARS + 1)), blocks: [], cursor: time });
+          fees: { taker: fee * costFactor, maker: (market.instrument.marketType === "SPOT" ? fee : Math.min(fee, 0.0002)) * costFactor }, relationTo: (key) => related(market.key, key), btc: (key) => related(key, btcKey), blocks: [], cursor: time });
         if (profile === "B") { const rule = action === "ENTER" ? "ENTERED" : checks.find((check) => !check.ok)?.rule ?? action; counts[rule] = (counts[rule] ?? 0) + 1; }
       }
     }

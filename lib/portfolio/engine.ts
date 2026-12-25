@@ -49,9 +49,11 @@ export function openAccount(db: Db, profile: string, config: RiskConfig, now: nu
   });
 }
 
-export const livePositions = (db: Db, profile?: string): Position[] => profile
-  ? all<Position>(db, "SELECT * FROM positions WHERE status IN ('PENDING','OPEN','NEEDS_REVIEW') AND profile = ? ORDER BY id", profile)
-  : all<Position>(db, "SELECT * FROM positions WHERE status IN ('PENDING','OPEN','NEEDS_REVIEW') ORDER BY id");
+/** The few live rows come from the status index; filtering by profile in SQL makes SQLite read all of its history instead. */
+export function livePositions(db: Db, profile?: string): Position[] {
+  const live = all<Position>(db, "SELECT * FROM positions WHERE status IN ('PENDING','OPEN','NEEDS_REVIEW') ORDER BY id");
+  return profile ? live.filter((position) => position.profile === profile) : live;
+}
 
 /** USDT value if closed now, after exit costs. */
 function positionValue(position: Position): number {

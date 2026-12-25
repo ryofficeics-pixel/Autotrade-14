@@ -38,15 +38,15 @@ Syarat sebelum dipakai: akses root · region non-US (Singapore/Tokyo) · Binance
 | P-05 | Beta tidak diketahui = 2 | konservatif |
 | P-06 | Universe bisa < 100 | cek live 2026-12-25: 31 spot dan 35 perp Gate lolos batas $5M |
 | P-07 | Kontrak Gate dengan ukuran desimal diperlakukan minimum dan kelipatan 1 kontrak | order pecahan < 1 kontrak tidak didukung endpoint data yang dipakai; selalu sah di exchange |
+| P-08 | ML dan LLM tidak masuk runtime | ML gagal aturan pakai; LLM di luar batas biaya bulan 1. Menggantikan D-03 |
 
 ## OPEN — butuh jawaban operator
 | ID | Pertanyaan | Rekomendasi | Alternatif | Batas |
 |---|---|---|---|---|
-| D-03 | Training ML | Python + LightGBM offline, ekspor model, inferensi TS | service Python; model TS sederhana | Fase 3 |
 | D-06 | Akses dari ponsel | jaringan privat (mis. Tailscale) | LAN saja; login publik | Fase 5 |
 | D-07 | Sumber berita untuk LLM | tidak ada dulu (announcement Binance saja) | feed gratis | Fase 4 |
-| D-08 | Pemicu SL futures | mark price | last price | Fase 5 |
 | D-09 | Notifikasi | Telegram | tidak ada | Fase 6 |
+| D-11 | Strategi setelah G1 gagal | soak bulan 1 dengan v6.1.2 berlabel NOT VALIDATED, sambil riset horizon harian | hentikan entry sampai ada strategi lolos G1 | sebelum Fase 7 |
 | D-10 | Setujui angka di RISK_SPECIFICATION | pakai sebagai PROVISIONAL | ubah | sebelum Fase 5 |
 
 ## Penyimpangan dari handover

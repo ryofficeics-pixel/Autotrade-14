@@ -13,6 +13,9 @@ type Paper = JsonState<PaperState>;
 /** The worker writes a heartbeat every minute. */
 const WORKER_LATE_MS = 3 * 60_000;
 
+/** docs/research/PORTFOLIO_BACKTEST.md, profile B. Change it together with SIGNAL_VERSION. */
+const NOT_VALIDATED = "Strategy not validated: in the 2023–2026 backtest it lost 0.13R per trade after costs, no better than random entries.";
+
 const usd = (value: number | null, signed = false) => (value === null || !Number.isFinite(value) ? NA : `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)} USDT`);
 const quantity = (value: number) => Number(value.toPrecision(8)).toString();
 
@@ -37,6 +40,7 @@ export function PaperOverview({ paper, now, onGo }: { paper: Paper; now: number;
     <>
       <Section title="Paper account" id="paper" className="span-2" action={<button type="button" className="link" onClick={() => onGo("settings")}>Kill switch →</button>}>
         {problem && <Notice tone="neg" role="alert">{problem}</Notice>}
+        <Notice tone="warn">{NOT_VALIDATED}</Notice>
         <div className="cards">
           {state.accounts.map((account) => (
             <article className="card" key={account.profile} aria-label={`Profile ${account.profile}`}>
@@ -154,6 +158,7 @@ export function PerformanceView({ result }: { result: JsonState<PaperPerformance
   ];
   return (
     <Section title="Paper results after costs" id="performance">
+      <Notice tone="warn">{NOT_VALIDATED}</Notice>
       {least < 200 && <Notice tone="info">{least} closed trades. The plan asks for at least 200 trades over 8–12 weeks before drawing conclusions.</Notice>}
       <EquityChart profiles={profiles} />
       <div className="table-wrap">

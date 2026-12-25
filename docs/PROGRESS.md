@@ -1,20 +1,29 @@
 # Progress
 
+Per 2026-12-25.
+
 | Fase | Status |
 |---|---|
-| 0 Audit + dokumen | Selesai ditulis 2026-12-25, dokumen di-merge ke `main`; **menunggu konfirmasi operator untuk mulai Fase 1** |
-| 1–7 | Belum mulai |
+| 0 Audit + dokumen | Selesai |
+| 1 Fondasi, data, universe | Kode selesai. **Exit belum:** 7 hari koleksi data butuh host |
+| 2 Baseline + backtest | Selesai. **Hasil negatif**, gate G1 gagal: [research/PORTFOLIO_BACKTEST.md](research/PORTFOLIO_BACKTEST.md) |
+| 3 ML | Diuji offline, **tidak dipakai** (aturan pakai ditulis sebelum hasil). Inferensi runtime tidak dibangun |
+| 4 LLM | Tidak dibangun: mati di bulan 1 (batas biaya), tidak bisa di-backtest jujur, dan tidak memperbaiki baseline yang negatif |
+| 5 Paper engine | Kode selesai: ledger, risk, spot + futures, breaker, recovery, kill switch, profil A/B/C. **Exit belum:** soak 14 hari |
+| 6 UI | Selesai: Overview, Positions, Performance, Journal + CSV, kontrol operator |
+| 7 Validasi 8–12 minggu | Belum mulai; butuh host dan strategi yang layak |
 
-## Fase 0
-- Audit scanner `2201762`: typecheck, 159 test, build, 48 e2e, audit dependency — hijau.
-- 2 bug simulator direproduksi (A-01, A-02); belum diperbaiki (belum boleh coding).
-- AppVerse dan lisensi repo dicek dari halaman publik.
-- Belum dilakukan: scan live, rerun backtest, uji API AppVerse, cek host.
+## Yang jalan
+`npm run worker` + `npm start`. Data live nyata, uang simulasi. Pasang di VPS: [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
+
+## Batas yang diketahui
+- Strategi v6.1.2 kalah setelah biaya, setara entry acak. Dalam backtest akun kena halt drawdown dalam ± 2 minggu. Bulan pertama = uji mesin, bukan uji profit.
+- Universe nyata ± 31 spot + 35 perp, bukan 100: hanya itu yang lolos volume $5M, spread, dan depth.
+- Tanpa notifikasi (D-09): status hanya dilihat dari UI.
+- Reaksi stop ± 1 menit; harga keluar tetap memakai level stop atau gap.
+- Backup hanya di mesin yang sama; salin ke luar secara manual.
 
 ## Berikutnya
-1. Operator mengirim konfirmasi mulai Fase 1.
-2. Beli/siapkan VPS (syarat di `DECISIONS.md` D-01).
-3. Tulis rencana tugas Fase 1.
-
-## Blocker
-Konfirmasi operator. D-01, D-02, D-04, D-05 sudah dijawab.
+1. Operator: beli VPS AppVerse 1 bulan, lalu `npm run check-host`.
+2. Pasang, soak 14 hari.
+3. Riset strategi dengan horizon lebih panjang (biaya lebih kecil relatif terhadap gerakan). Strategi baru wajib lolos G1 dulu.

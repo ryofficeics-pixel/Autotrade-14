@@ -23,6 +23,7 @@ test("every screen carries the PAPER label", async ({ page }) => {
 test("overview shows equity, limits and why a profile is blocked", async ({ page }) => {
   await mock(page);
   await page.goto("/");
+  await expect(page.getByRole("region", { name: "Paper account" })).toContainText("Strategy not validated");
   const c = page.getByRole("article", { name: "Profile C" });
   await expect(c).toContainText("Entries blocked");
   await expect(c).toContainText("3 losses in a row");

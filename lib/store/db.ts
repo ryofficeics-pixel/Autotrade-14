@@ -44,6 +44,7 @@ CREATE INDEX positions_closed ON positions (profile, closed_at);
 CREATE TABLE fills (
   id INTEGER PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id), kind TEXT NOT NULL, qty TEXT NOT NULL, price REAL NOT NULL,
   fee INTEGER NOT NULL, maker INTEGER NOT NULL, time INTEGER NOT NULL, recovered INTEGER NOT NULL) STRICT;
+CREATE INDEX fills_position ON fills (position_id);
 CREATE TABLE ledger (
   id INTEGER PRIMARY KEY, tx INTEGER NOT NULL, profile TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, kind TEXT NOT NULL,
   position_id INTEGER, time INTEGER NOT NULL) STRICT;
