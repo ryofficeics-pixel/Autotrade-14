@@ -26,4 +26,4 @@ Per 2026-12-25.
 ## Berikutnya
 1. Operator: beli VPS AppVerse 1 bulan, lalu `npm run check-host`.
 2. Pasang, soak 14 hari.
-3. Riset strategi dengan horizon lebih panjang (biaya lebih kecil relatif terhadap gerakan). Strategi baru wajib lolos G1 dulu.
+3. Strategi harian: trend ensemble Donchian diuji 2026-12-25, **ditolak** ([research/DAILY_TREND.md](research/DAILY_TREND.md)). Strategi baru apa pun wajib lolos G1 dulu.

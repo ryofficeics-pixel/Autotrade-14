@@ -65,7 +65,7 @@ interface Variant { name: string; size: number; longShort: boolean; costs: CostA
 const MIN_ORDER = 5;
 
 /** Weights for one run. `count` receives the ensemble entries taken, one per model and asset. */
-function rule(panel: Panel, assets: Array<Asset | null>, variant: Variant, count: { trades: number; symbols: Set<string>; blocked: number }, equity: () => number): WeightFn {
+function rule(panel: Panel, assets: Array<Asset | null>, variant: Variant, count: { trades: number; symbols: Set<string>; blocked: number }): WeightFn {
   let members = new Set<number>(), month = -1;
   const signal = new Map<number, number>();
   return (_, d, current) => {
@@ -93,9 +93,8 @@ function rule(panel: Panel, assets: Array<Asset | null>, variant: Variant, count
       if (total > 1) for (const [s, w] of target) target.set(s, w / total);
     }
     if (variant.capital) {
-      const value = variant.capital * equity();
       for (const s of new Set([...target.keys(), ...current.keys()])) {
-        const held = current.get(s) ?? 0, change = Math.abs((target.get(s) ?? 0) - held) * value;
+        const held = current.get(s) ?? 0, change = Math.abs((target.get(s) ?? 0) - held) * variant.capital;
         if (change > 1e-6 && change < MIN_ORDER) { count.blocked++; if (held) target.set(s, held); else target.delete(s); }
       }
     }
@@ -128,9 +127,8 @@ if (process.argv[1]?.endsWith("trend.ts")) {
   const assets = { long: prepare(panel, false), both: prepare(panel, true) };
   const run = (variant: Variant, from: number, to: number) => {
     const count = { trades: 0, symbols: new Set<string>(), blocked: 0 };
-    let result: BacktestResult | null = null;
-    // The engine reports equity only at the end, so the 200 USDT account is sized from its starting capital.
-    result = backtest(panel, BASE, variant.costs, from, to, rule(panel, variant.longShort ? assets.both : assets.long, variant, count, () => 1));
+    // shortcut: the $5 minimum is checked against starting capital, use running equity if an account variant is adopted.
+    const result = backtest(panel, BASE, variant.costs, from, to, rule(panel, variant.longShort ? assets.both : assets.long, variant, count));
     return { result, count };
   };
   const twice = (c: CostAssumptions): CostAssumptions => ({ tradeCost: c.tradeCost * 2, longFundingPerDay: c.longFundingPerDay * 2 });
