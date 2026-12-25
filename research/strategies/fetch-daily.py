@@ -36,7 +36,9 @@ def symbols():
         found = re.findall(r"<Prefix>data/spot/monthly/klines/([A-Z0-9]+)/</Prefix>", page)
         out += found
         if "<IsTruncated>true" not in page or not found:
-            return [s for s in out if s.endswith("USDT") and not re.search(r"(UP|DOWN|BULL|BEAR)USDT$", s) or s == "JUPUSDT"]
+            pairs = {s for s in out if s.endswith("USDT")}
+            # BTCUP is a leveraged token because BTC exists; SYRUP is not.
+            return sorted(s for s in pairs if (m := re.sub(r"(UP|DOWN|BULL|BEAR)USDT$", "USDT", s)) == s or m not in pairs)
         marker = f"data/spot/monthly/klines/{found[-1]}/"
 
 
