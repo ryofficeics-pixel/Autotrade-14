@@ -41,7 +41,7 @@ tolak bila qty < minQty, N < minNotional, atau sisa open risk tidak cukup
 ```
 Leverage hanya mengurangi margin, **tidak** menambah risk_usdt. Alokasi futures bukan kewajiban dipakai.
 
-**Konsekuensi yang harus diketahui:** median stop scanner 1.26% → N spot = 3/(0.0126+0.003) ≈ 192 USDT. Dengan cap R-05 = 100 USDT, risiko nyata ≈ 1.56 USDT (0.39%), bukan 0.75%. Profil C juga akan sering terpotong cap. Laporan wajib menampilkan risiko rencana **dan** risiko nyata. (D-05)
+**Konsekuensi yang harus diketahui:** median stop scanner 1.26% → N spot = 3/(0.0126+0.003) ≈ 192 USDT. Dengan cap R-05 = 100 USDT, risiko nyata ≈ 1.56 USDT (0.39%), bukan 0.75%. Profil C juga akan sering terpotong cap. Laporan wajib menampilkan risiko rencana **dan** risiko nyata. (D-05: diterima operator)
 
 Futures: verifikasi harga likuidasi berada di luar stop dengan buffer ≥ 2× jarak stop; bila tidak, kurangi leverage atau tolak.
 

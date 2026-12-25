@@ -2,7 +2,7 @@
 
 | Fase | Status |
 |---|---|
-| 0 Audit + dokumen | Selesai ditulis 2026-12-25, **menunggu review operator** |
+| 0 Audit + dokumen | Selesai ditulis 2026-12-25, dokumen di-merge ke `main`; **menunggu konfirmasi operator untuk mulai Fase 1** |
 | 1–7 | Belum mulai |
 
 ## Fase 0
@@ -12,9 +12,9 @@
 - Belum dilakukan: scan live, rerun backtest, uji API AppVerse, cek host.
 
 ## Berikutnya
-1. Operator review dokumen.
-2. Jawab D-01, D-02, D-04.
+1. Operator mengirim konfirmasi mulai Fase 1.
+2. Beli/siapkan VPS (syarat di `DECISIONS.md` D-01).
 3. Tulis rencana tugas Fase 1.
 
 ## Blocker
-Persetujuan operator.
+Konfirmasi operator. D-01, D-02, D-04, D-05 sudah dijawab.

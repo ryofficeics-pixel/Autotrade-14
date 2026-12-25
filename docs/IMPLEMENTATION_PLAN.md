@@ -3,10 +3,10 @@
 Tiap fase: rencana tugas rinci ditulis saat fase dimulai (`docs/superpowers/plans/`), TDD, PR kecil, laporan, persetujuan operator.
 
 ## Fase 0 — Audit dan dokumen ✅ menunggu review
-Exit: operator menyetujui dokumen + menjawab D-01, D-02, D-04.
+Exit: operator menyetujui mulai Fase 1. D-01, D-02, D-04, D-05 sudah diputuskan.
 
 ## Fase 1 — Fondasi, data, universe
-1. Cek host menjangkau Binance.
+1. Cek VPS memenuhi syarat D-01 dan menjangkau Binance.
 2. Impor scanner `2201762`; baseline hijau; CI.
 3. `lib/store`: skema + migrasi.
 4. Freshness + gap check (A-03, A-04).
@@ -61,4 +61,4 @@ Exit: e2e hijau; setiap trade bisa ditelusuri dari UI.
 Fase 5 boleh mulai setelah Fase 2 (baseline shadow), agar data forward terkumpul sambil ML dikerjakan.
 
 ## Estimasi
-Tidak diberikan: tergantung D-01/D-02 dan jam kerja operator. Yang pasti: Fase 7 minimal 8 minggu kalender.
+Tidak diberikan: tergantung jam kerja operator. Yang pasti: Fase 7 minimal 8 minggu kalender.

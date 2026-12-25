@@ -19,6 +19,7 @@ Tidak pernah ke browser, log, DB, atau prompt. Ada secret scan sebelum commit. B
 Hanya data pasar publik dan fitur. Tanpa identitas, path, atau secret. Respons = data tak terpercaya; tidak ada tool/aksi yang bisa dipanggil LLM.
 
 ## Operasi
+- VPS: SSH key saja, firewall tutup semua port publik, backup disalin ke luar VPS.
 - Host: tidak tidur, waktu tersinkron (NTP), autostart service.
 - Sebelum Fase 1 cek dari host: `data-api.binance.vision` dan `fapi.binance.com` terjangkau.
 - Log terstruktur, rotasi 14 hari.

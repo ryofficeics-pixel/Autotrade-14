@@ -1,6 +1,6 @@
 # Architecture
 
-Status: USULAN. Butir bertanda D-xx menunggu keputusan (`DECISIONS.md`).
+Status: USULAN. Status tiap butir D-xx ada di `DECISIONS.md`.
 
 ## 1. Prinsip
 - Modular monolith, satu repo, satu bahasa runtime (TypeScript).
@@ -10,7 +10,7 @@ Status: USULAN. Butir bertanda D-xx menunggu keputusan (`DECISIONS.md`).
 
 ## 2. Proses (D-01, D-02)
 ```
-Host selalu hidup (PC/mini PC/VPS)
+VPS non-US (D-01)
 ├─ worker  : ingest, scheduler, keputusan, risk, paper engine  (SATU penulis DB)
 ├─ web     : next start — UI + API baca; perintah operator masuk tabel commands
 └─ data/at14.db (SQLite, WAL)  + backup harian
