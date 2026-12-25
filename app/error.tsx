@@ -8,7 +8,7 @@ export default function ErrorScreen({ error, reset }: { error: Error & { digest?
   useEffect(() => { clearCachedScans(); }, []);
   return (
     <main className="content">
-      <h1 className="title">Crypto Scanner</h1>
+      <h1 className="title">Autotrade 14</h1>
       <div className="notice notice-neg" role="alert">This view failed to render: {error.message || "unknown error"}. Cached scans were cleared. No data is shown.</div>
       <p><button type="button" className="btn btn-primary" onClick={() => { window.location.hash = "/overview"; reset(); }}>Reload scanner</button></p>
     </main>

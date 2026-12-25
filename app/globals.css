@@ -264,6 +264,18 @@ button.row:hover { background: var(--surface-2); }
 .skeleton span:nth-child(3n) { width: 70%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
+/* ---------- Paper trading ---------- */
+.paper-badge { padding: 3px 8px; border: 1px solid var(--amber); border-radius: 4px; color: var(--amber); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
+.paper-first { margin-bottom: var(--gap); }
+.action-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.notice p { margin: 0; }
+.inline-link { display: inline-flex; align-items: center; min-height: 44px; }
+.journal-rows { margin-top: 10px; }
+.equity { margin: 0 0 12px; }
+.equity > svg { display: block; width: 100%; height: 180px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.equity figcaption { margin-top: 6px; }
+.legend { display: inline-flex; gap: 12px; margin-left: 12px; }
+
 /* ---------- Breakpoints ---------- */
 @media (min-width: 600px) {
   .metrics, .plan { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

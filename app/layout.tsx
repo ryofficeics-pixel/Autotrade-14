@@ -3,12 +3,12 @@ import "./globals.css";
 
 // manifest.json and icon files were referenced in v5 but never existed in public/ (404s); references removed.
 export const metadata: Metadata = {
-  title: "Crypto Scanner 5.0",
-  description: "Evidence-based spot and perpetual futures research scanner",
+  title: "Autotrade 14 · Paper",
+  description: "Paper trading and research scanner for spot and perpetual futures",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "CryptoScan"
+    title: "AT14 Paper"
   }
 };
 

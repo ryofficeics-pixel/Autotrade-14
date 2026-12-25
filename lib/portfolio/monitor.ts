@@ -1,5 +1,5 @@
 import type { RiskConfig } from "../risk/config";
-import { all, logEvent, one, run, transaction, type Db } from "../store/db";
+import { all, getMeta, logEvent, one, run, transaction, type Db } from "../store/db";
 import { toUnits } from "../units";
 import { accountEquity, cancelOrder, livePositions, utcDay } from "./engine";
 import { invariantProblems } from "./ledger";
@@ -24,6 +24,15 @@ export function trip(db: Db, profile: string, kind: BreakerKind, detail: string,
 
 export const clearBreakers = (db: Db, kinds: BreakerKind[], now: number): number =>
   Number(run(db, `UPDATE breakers SET cleared_at = ? WHERE cleared_at IS NULL AND kind IN (${kinds.map(() => "?").join()})`, now, ...kinds).changes);
+
+const HEALTHY_FOR = 5 * 60_000;
+/** Reasons outside the stored breakers that forbid entries now. */
+export function entryBlocks(db: Db, now: number): string[] {
+  const blocks: string[] = [];
+  if (now - Number(getMeta(db, "unhealthy_at") ?? 0) < HEALTHY_FOR) blocks.push("DATA_UNHEALTHY");
+  if (one(db, "SELECT id FROM positions WHERE status = 'NEEDS_REVIEW' LIMIT 1")) blocks.push("NEEDS_REVIEW");
+  return blocks;
+}
 
 /** Record equity and trip loss breakers. Call after every price update. Equity includes unrealized P&L and exit costs. */
 export function markAccount(db: Db, profile: string, config: RiskConfig, now: number, options: { audit?: boolean } = {}): AccountRow {

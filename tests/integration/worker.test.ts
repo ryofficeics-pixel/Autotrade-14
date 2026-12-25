@@ -4,12 +4,12 @@ import type { MinuteBar } from "@/lib/market/minute-bars";
 import type { Candle, Instrument } from "@/lib/market/types";
 import { livePositions, type Position } from "@/lib/portfolio/engine";
 import { invariantProblems } from "@/lib/portfolio/ledger";
-import { activeBreakers } from "@/lib/portfolio/monitor";
+import { activeBreakers, entryBlocks } from "@/lib/portfolio/monitor";
 import type { ScanResponseBody } from "@/lib/scan/run-scan";
 import { buildCostModel } from "@/lib/signals/costs";
 import { all, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
-import { boot, decide, entryBlocks, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
+import { boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
 import type { MarketPort } from "@/worker/market";
 
 const HOUR = 3_600_000;

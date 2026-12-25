@@ -6,12 +6,14 @@ import extreme from "./fixtures/extreme.json";
 import carry from "./fixtures/carry.json";
 import candles from "./fixtures/candles.json";
 import holdingsScan from "./fixtures/holdings.json";
+import { paperState } from "./fixtures/paper";
 
 const fixtures: Record<string, unknown> = { spot, futures, combined };
 const VIEWPORTS: Array<[number, number]> = [[320, 700], [360, 800], [375, 812], [390, 844], [412, 915], [430, 932], [768, 1024], [1024, 768], [1440, 900]];
 
 async function mockScan(page: Page, override?: { status: number; body: unknown }) {
   await page.route("**/api/extreme**", (route) => route.fulfill({ json: extreme }));
+  await page.route("**/api/paper", (route) => route.fulfill({ json: paperState() }));
   await page.route("**/api/carry**", (route) => route.fulfill({ json: carry }));
   await page.route("**/api/candles**", (route) => route.fulfill({ json: candles }));
   await page.route("**/api/holdings**", (route) => route.fulfill({ json: { ...holdingsScan, scannedAt: new Date().toISOString() } }));
@@ -33,7 +35,7 @@ function collectErrors(page: Page): string[] {
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
 async function goTo(page: Page, label: string) {
   if (isMobile(page)) {
-    const primary = ["Overview", "Opportunities", "Scanner", "Holdings"];
+    const primary = ["Overview", "Scanner", "Positions", "Performance"];
     if (!primary.includes(label)) {
       await page.locator(".bottom-nav").getByRole("button", { name: "More" }).click();
       await page.getByRole("navigation", { name: "More sections" }).getByRole("button", { name: new RegExp(`^${label}`) }).click();
@@ -52,7 +54,7 @@ test("overview loads with scan status, BTC context and a labelled opportunity ca
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Scan status" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "BTC context" })).toBeVisible();
-  const card = page.locator(".card").first();
+  const card = page.locator("[aria-labelledby=ov-top] .card").first();
   await expect(card).toBeVisible();
   await expect(card).toContainText("SPOT · Binance");
   await expect(page.getByText(/not a probability/).first()).toBeVisible();
@@ -189,8 +191,8 @@ test("chart failure is shown without synthetic candles", async ({ page }) => {
 test("holdings: pinned assets are badged, validated and the Extreme rule is labelled unvalidated", async ({ page }) => {
   await mockScan(page);
   await page.goto("/");
-  await expect(page).toHaveTitle("Crypto Scanner 5.0");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("5.0");
+  await expect(page).toHaveTitle("Autotrade 14 · Paper");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Autotrade 14");
   await goTo(page, "Holdings");
   const cards = page.locator("#main .card").filter({ hasText: "PINNED" });
   await expect(cards.first()).toBeVisible();

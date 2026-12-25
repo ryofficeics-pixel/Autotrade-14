@@ -8,11 +8,14 @@ import { MORE_VIEWS, VIEW_LABEL } from "./types";
 import { Metric, Notice, Section, Skeleton, SourceTag } from "./ui";
 
 const MORE_HINT: Partial<Record<View, string>> = {
+  opportunities: "Ready and waiting setups, with trade plan",
+  journal: "Every signal, decision and paper trade, CSV",
+  holdings: "Pinned holdings in both markets",
   research: "Extreme, funding carry, backtests, failed experiments",
   context: "Breadth, BTC/ETH regime",
   announcements: "Recent Binance listing notices",
   diagnostics: "Sources, failures, fallbacks, requests",
-  settings: "Auto-refresh, cache",
+  settings: "Kill switch, risk settings, auto-refresh, cache",
 };
 
 export function MoreMenu({ onGo }: { onGo: (view: View) => void }) {
@@ -104,13 +107,13 @@ export function DiagnosticsView({ data, health, now }: { data: ScanResponse | nu
 
 export function SettingsView({ prefs, onChange }: { prefs: Prefs; onChange: (patch: Partial<Prefs>) => void }) {
   return (
-    <Section title="Settings" id="settings">
+    <Section title="This device" id="settings">
       <label className="toggle">
         <input type="checkbox" checked={prefs.autoRefresh} onChange={(event) => onChange({ autoRefresh: event.target.checked })} />
         <span>Auto-refresh the scan every 5 minutes while the app is visible</span>
       </label>
       <button type="button" className="btn" onClick={clearCachedScans}>Clear cached scans</button>
-      <p className="hint">Stored on this device only: market selection, auto-refresh and the last scan per market. No account, wallet or API key is used.</p>
+      <p className="hint">Stored on this device only: market selection, auto-refresh and the last scan per market. No exchange account, wallet or API key is used.</p>
       <p className="hint">Charts: TradingView Lightweight Charts™ (Apache-2.0), © TradingView, Inc. — tradingview.com.</p>
     </Section>
   );

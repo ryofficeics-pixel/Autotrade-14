@@ -9,22 +9,27 @@ import { AUTO_REFRESH_MS, STALE_AFTER_MS, useClock, useHashRoute, useJson, useOn
 import { AnnouncementsView, DiagnosticsView, MarketContextView, MoreMenu, SettingsView } from "./More";
 import { Opportunities } from "./Opportunities";
 import { Overview } from "./Overview";
+import { JournalView, OperatorView, PaperOverview, PerformanceView, PositionsView } from "./Paper";
 import { Research } from "./Research";
 import { Scanner } from "./Scanner";
+import type { JournalRow, PaperPerformance, PaperState } from "@/lib/paper/snapshot";
 import type { CarryResponse, ExtremeResponse, ScanMarket, ScanResponse, View } from "./types";
 import { MORE_VIEWS, PRIMARY_VIEWS, VIEW_LABEL } from "./types";
 import { Notice, Segmented } from "./ui";
 
-export const APP_VERSION_LABEL = "5.0";
+export const APP_NAME = "Autotrade 14";
+
+/** The worker updates once a minute. */
+const PAPER_MAX_AGE_MS = 60_000;
 
 /** Daily data: refreshed often enough to pick up the 00:00 UTC close. */
 const DAILY_MAX_AGE_MS = 30 * 60 * 1000;
 
 const ICON: Record<string, string> = {
   overview: "M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z",
-  opportunities: "M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z",
+  positions: "M3 5h18v4H3zm0 6h18v4H3zm0 6h12v3H3z",
+  performance: "M3 20V4h2v14h16v2zm4-4l4-6 4 3 5-8 1.7 1-6 9.6-4.2-3-2.8 4.4z",
   scanner: "M10 2a8 8 0 016.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1110 2zm0 2a6 6 0 100 12 6 6 0 000-12z",
-  holdings: "M6 2h12v20l-6-4-6 4z",
   more: "M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z",
 };
 
@@ -49,6 +54,10 @@ export function ScannerApp() {
   useEffect(() => { if (route.view === "holdings") setHoldingsWanted(true); }, [route.view]);
   const [holdingsScan, retryHoldings] = useJson<ScanResponse>(holdingsWanted ? "/api/holdings" : null, AUTO_REFRESH_MS, prefs.autoRefresh);
 
+  const [paper, reloadPaper] = useJson<PaperState>("/api/paper", PAPER_MAX_AGE_MS, prefs.autoRefresh);
+  const [performance] = useJson<PaperPerformance>(route.view === "performance" ? "/api/paper/performance" : null, PAPER_MAX_AGE_MS, prefs.autoRefresh);
+  const [journal] = useJson<{ rows: JournalRow[] }>(route.view === "journal" ? "/api/paper/journal" : null, PAPER_MAX_AGE_MS, prefs.autoRefresh);
+
   // `now` ticks every minute so staleness is re-evaluated without network polling.
   const stale = data ? Math.max(now, Date.now()) - new Date(data.scannedAt).getTime() > STALE_AFTER_MS : false;
   const health = scanHealth(market, data, error, loading, stale, fromCache, online);
@@ -71,15 +80,18 @@ export function ScannerApp() {
     case "context": content = <MarketContextView data={data} />; break;
     case "announcements": content = <AnnouncementsView data={data} />; break;
     case "diagnostics": content = <DiagnosticsView data={data} health={health} now={now} />; break;
-    case "settings": content = <SettingsView prefs={prefs} onChange={update} />; break;
-    default: content = <Overview market={market} data={data} health={health} extreme={extreme} now={now} onGo={go} onOpen={openAsset} />;
+    case "settings": content = <><OperatorView paper={paper} onDone={reloadPaper} /><SettingsView prefs={prefs} onChange={update} /></>; break;
+    case "positions": content = <PositionsView paper={paper} now={now} />; break;
+    case "performance": content = <PerformanceView result={performance} />; break;
+    case "journal": content = <JournalView result={journal} />; break;
+    default: content = <><div className="view-grid paper-first"><PaperOverview paper={paper} now={now} onGo={go} /></div><Overview market={market} data={data} health={health} extreme={extreme} now={now} onGo={go} onOpen={openAsset} /></>;
   }
 
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
       <aside className="sidebar" aria-label="Sections">
-        <p className="brand">Crypto Scanner <span>{APP_VERSION_LABEL}</span></p>
+        <p className="brand">{APP_NAME} <span>PAPER</span></p>
         <nav aria-label="Primary">
           <ul>
             {[...PRIMARY_VIEWS.filter((view) => view !== "more"), ...MORE_VIEWS].map((view) => (
@@ -87,13 +99,13 @@ export function ScannerApp() {
             ))}
           </ul>
         </nav>
-        <p className="hint side-foot">Research and decision support. No orders, no wallet, no keys.</p>
+        <p className="hint side-foot">Simulated money. No exchange orders, wallet or keys.</p>
       </aside>
 
       <div className="main-col">
         <header className="topbar">
           <div className="topbar-row">
-            <h1 className="title">Crypto Scanner <span>{APP_VERSION_LABEL}</span></h1>
+            <h1 className="title">{APP_NAME}</h1><span className="paper-badge" title="Simulated money. No order reaches an exchange.">PAPER</span>
             <button type="button" className="btn btn-primary scan-btn" onClick={() => { rescan(); if (holdingsWanted) retryHoldings(); }} disabled={loading || !online} aria-busy={loading}>{loading ? "Scanning…" : "Scan"}</button>
           </div>
           <Segmented<ScanMarket> className="market-select" label="Market" value={market} onChange={setMarket} options={[{ value: "spot", label: "Spot" }, { value: "futures", label: "Futures" }, { value: "combined", label: "Combined" }]} />

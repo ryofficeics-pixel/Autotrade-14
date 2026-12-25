@@ -2,19 +2,20 @@ import { enter } from "@/lib/decision/enter";
 import { evaluateSignal, type GateResult } from "@/lib/decision/gates";
 import { systemRegime } from "@/lib/decision/regime";
 import { errorMessage } from "@/lib/market/http";
+import type { Command } from "@/lib/paper/commands";
 import { instrumentKey, type Candle, type Instrument } from "@/lib/market/types";
 import { advance, cancelOrder, closeNow, livePositions, openAccount, utcDay, type Position } from "@/lib/portfolio/engine";
-import { activeBreakers, clearBreakers, markAccount, resetDrawdown, trip } from "@/lib/portfolio/monitor";
+import { clearBreakers, entryBlocks, markAccount, resetDrawdown, trip } from "@/lib/portfolio/monitor";
 import { relation, type Relation } from "@/lib/risk/correlation";
 import type { RiskConfig } from "@/lib/risk/config";
 import type { ScanResult } from "@/lib/scoring";
 import { activeConfig, saveConfig } from "@/lib/store/config";
-import { all, getMeta, logEvent, one, run, setMeta, transaction, type Db } from "@/lib/store/db";
+import { all, logEvent, one, run, setMeta, transaction, type Db } from "@/lib/store/db";
 import type { UniverseRow } from "@/lib/universe/select";
 import type { MarketPort } from "./market";
 
 export const MINUTE = 60_000, SLOT = 15 * MINUTE, DAY = 86_400_000;
-const HEALTHY_FOR = 5 * MINUTE, MAX_CLOCK_SKEW = 1_000, GAP_PATIENCE = 10 * MINUTE, LIVE_LAG = 5 * MINUTE;
+const MAX_CLOCK_SKEW = 1_000, GAP_PATIENCE = 10 * MINUTE, LIVE_LAG = 5 * MINUTE;
 const BTC_KEY = "BINANCE:SPOT:BTCUSDT";
 
 export const profiles = (config: RiskConfig) => Object.keys(config.profiles);
@@ -22,15 +23,6 @@ export const profiles = (config: RiskConfig) => Object.keys(config.profiles);
 function unhealthy(db: Db, now: number, code: string, detail: string): void {
   setMeta(db, "unhealthy_at", String(now));
   logEvent(db, now, "error", code, detail);
-}
-
-/** Reasons outside the stored breakers that forbid entries now. */
-export function entryBlocks(db: Db, now: number): string[] {
-  const blocks: string[] = [];
-  const since = Number(getMeta(db, "unhealthy_at") ?? 0);
-  if (now - since < HEALTHY_FOR) blocks.push("DATA_UNHEALTHY");
-  if (one(db, "SELECT id FROM positions WHERE status = 'NEEDS_REVIEW' LIMIT 1")) blocks.push("NEEDS_REVIEW");
-  return blocks;
 }
 
 /** Called once per process start. Breakers persist; frequent restarts trip their own. */
@@ -171,9 +163,6 @@ export async function decide(db: Db, market: MarketPort, slot: number, sleep: (m
     } catch (error) { logEvent(db, market.now(), "warn", "QUOTE_FAILED", `${key}: ${errorMessage(error)}`); }
   }
 }
-
-export const COMMANDS = ["KILL", "CLOSE_ALL", "RESUME", "RESET_DRAWDOWN", "SET_CONFIG", "SKIP_GAP"] as const;
-export type Command = (typeof COMMANDS)[number];
 
 /** Operator commands written by the web process. Each runs once and stores its result. */
 export async function runCommands(db: Db, market: MarketPort): Promise<void> {
