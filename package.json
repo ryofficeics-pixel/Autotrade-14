@@ -1,0 +1,38 @@
+{
+  "name": "crypto-scanner",
+  "version": "6.10.1",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run tests/unit tests/integration",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "backtest": "tsx scripts/backtest.ts",
+    "e2e": "playwright test",
+    "e2e:fixtures": "tsx scripts/make-e2e-fixture.ts"
+  },
+  "dependencies": {
+    "lightweight-charts": "5.4.0",
+    "next": "16.5.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@dietrichgebert/ponytail": "^4.8.4",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "autoprefixer": "^10.4.19",
+    "browserslist": "^4.28.9",
+    "postcss": "^8.5.23",
+    "tailwindcss": "^3.4.4",
+    "technicalindicators": "^3.1.0",
+    "tsx": "^4.23.0",
+    "typescript": "^5.5.3",
+    "vitest": "5.1.2"
+  }
+}

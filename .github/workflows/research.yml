@@ -1,0 +1,53 @@
+name: Research backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: Comma-separated Binance spot symbols
+        required: true
+        default: BTCUSDT,ETHUSDT,SOLUSDT
+      days:
+        description: Calendar days to download (Gate perpetuals serve ~100 days of 15m history)
+        required: true
+        default: "180"
+      market:
+        description: spot or futures
+        required: true
+        default: spot
+      provider:
+        description: Perpetual provider for futures (gate or binance; Binance USD-M is geo-restricted from US runners)
+        required: true
+        default: gate
+      ablation:
+        description: Run evidence-family ablations (slower)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run point-in-time backtest
+        env:
+          SYMBOLS: ${{ inputs.symbols }}
+          DAYS: ${{ inputs.days }}
+          MARKET: ${{ inputs.market }}
+          PROVIDER: ${{ inputs.provider }}
+          ABLATION: ${{ inputs.ablation && '--ablation' || '' }}
+        run: npm run backtest -- --symbols "$SYMBOLS" --days "$DAYS" --market "$MARKET" --provider "$PROVIDER" $ABLATION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-artifacts
+          path: research/artifacts/
+          if-no-files-found: error

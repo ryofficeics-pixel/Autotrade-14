@@ -1,0 +1,11 @@
+.next/
+node_modules/
+.vercel/
+*.local
+.env
+.DS_Store
+tsconfig.tsbuildinfo
+ref/
+research/artifacts/
+test-results/
+playwright-report/
