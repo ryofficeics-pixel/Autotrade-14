@@ -19,6 +19,8 @@ export interface EntryInput {
   btc: (key: string) => Relation | null;
   /** Entry blocks that are not stored breakers, e.g. unhealthy data. */
   blocks: string[];
+  /** Largest notional the strategy wants, e.g. to match the other leg. */
+  maxNotional?: number;
   cursor: number;
 }
 
@@ -48,7 +50,7 @@ export function enter(db: Db, input: EntryInput): { action: "ENTER" | "REJECT" |
     const risk = evaluateEntry({
       instrument, key: input.key, side: plan.side, type: plan.type, entry: plan.type === "LIMIT" ? plan.entry : touch, stop: plan.stop, target: plan.target,
       costs: { entryFee: input.fees.taker, exitFee: input.fees.taker, slippage, funding },
-      liquidityCap: MAX_PARTICIPATION * ("book" in quote ? depthNotional(quote.book, long ? "asks" : "bids") : quote.open * quote.volume),
+      liquidityCap: Math.min(input.maxNotional ?? Infinity, MAX_PARTICIPATION * ("book" in quote ? depthNotional(quote.book, long ? "asks" : "bids") : quote.open * quote.volume)),
       beta: input.btc(input.key)?.beta ?? null, equity: accountEquity(db, profile), wallet: walletEquity(db, profile, futures ? "futures" : "spot"),
       exposures, breakers: [...activeBreakers(db, profile, now).map((breaker) => breaker.kind), ...input.blocks], lastStopAt: lastStop?.closed_at ?? null, now,
     }, config, profile);

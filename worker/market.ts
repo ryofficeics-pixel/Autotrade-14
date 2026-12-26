@@ -7,6 +7,7 @@ import { getMinuteBars, type MinuteBar } from "@/lib/market/minute-bars";
 import type { Candle, Instrument } from "@/lib/market/types";
 import { CORRELATION_BARS } from "@/lib/risk/correlation";
 import { runScan, type ScanResponseBody } from "@/lib/scan/run-scan";
+import { getCarrySignal, type CarrySignal } from "@/lib/strategies/carry-live";
 import type { DailyBar } from "@/lib/strategies/extreme";
 import { loadUniverse } from "@/lib/universe/load";
 import type { UniverseRow } from "@/lib/universe/select";
@@ -20,7 +21,9 @@ export interface MarketPort {
   universe(market: "spot" | "futures", maxNotional: number): Promise<UniverseRow[]>;
   scan(universe: ReadonlySet<string>, onCandles: ScanDeps["onCandles"]): Promise<ScanResponseBody>;
   btcHourly(): Promise<Candle[]>;
-  btcDaily(): Promise<DailyBar[]>;
+  /** The last `days` finished daily spot candles. */
+  daily(symbol: string, days: number): Promise<DailyBar[]>;
+  carry(): Promise<CarrySignal>;
   hourly(instrument: Instrument): Promise<Candle[]>;
   book(instrument: Instrument): Promise<Book>;
   minuteBars(instrument: Instrument, since: number): Promise<MinuteBar[]>;
@@ -44,11 +47,11 @@ export const liveMarket: MarketPort = {
     return body as ScanResponseBody;
   },
   btcHourly: () => spotHours("BTCUSDT", REGIME_BARS + 1),
-  async btcDaily() {
+  async daily(symbol, days) {
     const today = Math.floor(Date.now() / DAY) * DAY;
-    // 250 days: the average needs 100, the start of the current state some more.
-    return (await getSpotHistoricalKlines("BTCUSDT", "1d", today - 250 * DAY, today - 1)).map((bar) => ({ ...bar, quoteVolume: bar.quoteVolume ?? 0 }));
+    return (await getSpotHistoricalKlines(symbol, "1d", today - days * DAY, today - 1)).map((bar) => ({ ...bar, quoteVolume: bar.quoteVolume ?? 0 }));
   },
+  carry: () => getCarrySignal(),
   hourly(instrument) {
     const bars = CORRELATION_BARS + 1;
     if (instrument.marketType === "SPOT") return spotHours(instrument.nativeSymbol, bars);

@@ -6,9 +6,12 @@ export function activeConfig(db: Db, now: number): { id: number; config: RiskCon
   const row = one<{ id: number; json: string }>(db, "SELECT id, json FROM config_versions ORDER BY id DESC LIMIT 1");
   if (!row) return { id: saveConfig(db, DEFAULT_CONFIG, now), config: DEFAULT_CONFIG };
   const config = JSON.parse(row.json) as RiskConfig;
+  // Profiles added after this version was stored start with their defaults; the operator's own values stay.
+  const added = Object.keys(DEFAULT_CONFIG.profiles).some((name) => !(name in config.profiles));
+  if (added) config.profiles = { ...DEFAULT_CONFIG.profiles, ...config.profiles };
   const problems = configProblems(config);
   if (problems.length) throw new Error(`Stored config ${row.id} is invalid: ${problems.join("; ")}`);
-  return { id: row.id, config };
+  return { id: added ? saveConfig(db, config, now) : row.id, config };
 }
 
 export function saveConfig(db: Db, config: unknown, now: number): number {

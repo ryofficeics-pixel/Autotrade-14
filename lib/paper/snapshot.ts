@@ -1,3 +1,4 @@
+import { configFor } from "../decision/strategies";
 import type { Position } from "../portfolio/engine";
 import { livePositions } from "../portfolio/engine";
 import { activeBreakers, entryBlocks, type AccountRow, type Breaker } from "../portfolio/monitor";
@@ -52,7 +53,7 @@ export function paperState(db: Db, now: number): PaperState | null {
       const own = live.filter((position) => position.profile === account.profile);
       return {
         profile: account.profile, equity: fromUnits(account.equity), deposit: fromUnits(-balance.capital), realized: fromUnits(closed), unrealized: fromUnits(account.equity + balance.capital - closed),
-        dailyLoss: Math.max(0, (account.day_start - account.equity) / account.day_start), drawdown: (account.peak - account.equity) / account.peak, riskPerTrade: config.profiles[account.profile].riskPerTrade,
+        dailyLoss: Math.max(0, (account.day_start - account.equity) / account.day_start), drawdown: (account.peak - account.equity) / account.peak, riskPerTrade: configFor(config, account.profile).profiles[account.profile].riskPerTrade,
         openRisk: own.reduce((sum, position) => sum + fromUnits(position.actual_risk), 0) / fromUnits(account.equity), cash: { spot: fromUnits(balance["spot:cash"]), futures: fromUnits(balance["futures:cash"]) },
         positions: own.length, breakers: activeBreakers(db, account.profile, now).map(({ kind, detail: text, until }) => ({ kind, detail: text, until })),
       };

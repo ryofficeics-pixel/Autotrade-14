@@ -5,7 +5,7 @@ import { utcDay } from "@/lib/portfolio/engine";
 import { dbPath, getMeta, logEvent, openDb, setMeta, type Db } from "@/lib/store/db";
 import { boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
 import { liveMarket } from "./market";
-import { scalp, trend } from "./strategies";
+import { carry, donchian, hold, pairs, scalp, trend } from "./strategies";
 
 /**
  * The paper-trading process and the only writer besides the web's command inserts. One sequential loop: nothing here runs
@@ -53,7 +53,8 @@ async function main() {
       setMeta(db, "lock", `${process.pid}:${Date.now()}`);
       await refreshUniverse(db, liveMarket);
       await scalp(db, liveMarket);
-      await trend(db, liveMarket);
+      await pairs(db, liveMarket);
+      for (const strategy of [trend, donchian, carry, hold]) await strategy(db, liveMarket);
       const slot = Math.floor(Date.now() / SLOT) * SLOT;
       const age = Date.now() - slot;
       if (once || (age >= 3_000 && age < SLOT / 3)) await decide(db, liveMarket, slot);

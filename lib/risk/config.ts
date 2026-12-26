@@ -22,6 +22,8 @@ export interface RiskConfig {
   minEvR: number;
   correlation: number;
   maxNetBeta: number;
+  /** Risk that correlated trades in one direction may share; the risk of one trade when absent. Set by a strategy, never by the operator. */
+  maxClusterRisk?: number;
   orderExpiryHours: number;
   maxHoldHours: number;
   /** Conservative flat rate: Binance brackets need an API key. */
@@ -33,7 +35,8 @@ export interface RiskConfig {
 
 export const DEFAULT_CONFIG: RiskConfig = {
   capital: { spot: 200, futures: 200 },
-  profiles: { A: { riskPerTrade: 0.02, maxOpenRisk: 0.0225 }, B: { riskPerTrade: 0.0075, maxOpenRisk: 0.0225 }, C: { riskPerTrade: 0.02, maxOpenRisk: 0.06 } },
+  profiles: { A: { riskPerTrade: 0.02, maxOpenRisk: 0.0225 }, B: { riskPerTrade: 0.0075, maxOpenRisk: 0.0225 }, C: { riskPerTrade: 0.02, maxOpenRisk: 0.06 },
+    D: { riskPerTrade: 0.01, maxOpenRisk: 0.05 }, E: { riskPerTrade: 0.024, maxOpenRisk: 0.1 }, F: { riskPerTrade: 0.03, maxOpenRisk: 0.03 } },
   maxPositions: 3, maxSpotPositions: 2, maxFuturesPositions: 1, maxWalletShare: 0.5, leverage: 2,
   dailyLoss: 0.03, drawdown: 0.1, lossStreak: 3, streakCooldownHours: 4, stopCooldownHours: 4,
   minGrossRR: 1.5, minNetRR: 1, minStop: 0.005, maxStop: 0.08, minEvR: 0.1, correlation: 0.8, maxNetBeta: 1.5,
@@ -63,7 +66,7 @@ export function configProblems(value: unknown): string[] {
   const capital = config.capital as Record<string, unknown> | undefined;
   for (const wallet of ["spot", "futures"]) number(`capital.${wallet}`, capital?.[wallet], [0, 1_000_000]);
   const profiles = config.profiles as Record<string, Record<string, unknown>> | undefined;
-  if (Object.keys(profiles ?? {}).sort().join() !== Object.keys(DEFAULT_CONFIG.profiles).join()) problems.push("profiles must be A, B and C");
+  if (Object.keys(profiles ?? {}).sort().join() !== Object.keys(DEFAULT_CONFIG.profiles).join()) problems.push(`profiles must be ${Object.keys(DEFAULT_CONFIG.profiles).join(", ")}`);
   else for (const [name, profile] of Object.entries(profiles!)) {
     number(`${name}.riskPerTrade`, profile?.riskPerTrade, [0.0001, 0.03]);
     number(`${name}.maxOpenRisk`, profile?.maxOpenRisk, [0.0001, 0.1]);

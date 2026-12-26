@@ -89,9 +89,10 @@ export function evaluateEntry(request: EntryRequest, config: RiskConfig, profile
   const cluster = exposures.filter((item) => item.side === side && (item.symbol === instrument.symbol || item.correlation === null || item.correlation >= config.correlation));
   const clusterRisk = cluster.reduce((sum, item) => sum + item.risk, 0);
   const openLeft = equity * maxOpenRisk - openRisk;
-  const clusterLeft = planned - clusterRisk;
+  const clusterLimit = config.maxClusterRisk ?? riskPerTrade;
+  const clusterLeft = equity * clusterLimit - clusterRisk;
   check("OPEN_RISK", openLeft > 0, openRisk / equity, maxOpenRisk);
-  check("CLUSTER_RISK", clusterLeft > 0, clusterRisk / equity, riskPerTrade);
+  check("CLUSTER_RISK", clusterLeft > 0, clusterRisk / equity, clusterLimit);
 
   const budget = Math.max(0, Math.min(planned, openLeft, clusterLeft));
   const leverage = futures ? config.leverage : 1;

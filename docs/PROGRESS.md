@@ -17,6 +17,7 @@ Per 2026-12-26. Berjalan di komputer operator (Windows, `start.bat`); VPS ditund
 `npm run worker` + `npm start`. Data live nyata, uang simulasi. Pasang di VPS: [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
 
 ## Batas yang diketahui
+- D/E/F ditambahkan (D-13): trend 20 hari, funding carry, tahan BTC sebagai pembanding.
 - A/B/C kini tiga strategi (D-12). B (scalping) rugi sebesar biaya di backtest: [research/SCALPING.md](research/SCALPING.md).
 - Strategi v6.1.2 (profil C) kalah setelah biaya, setara entry acak. Dalam backtest akun kena halt drawdown dalam ± 2 minggu. Bulan pertama = uji mesin, bukan uji profit.
 - Universe nyata ± 31 spot + 35 perp, bukan 100: hanya itu yang lolos volume $5M, spread, dan depth.

@@ -110,7 +110,7 @@ async function main() {
   const btcKey = markets.get("spot:BTCUSDT")!.key;
   const byKey = new Map([...markets.values()].map((market) => [market.key, market]));
   const all20 = [...markets.values()];
-  const db = openDb(":memory:"), profiles = Object.keys(config.profiles);
+  const db = openDb(":memory:"), profiles = ["A", "B", "C"];
   const configId = saveConfig(db, config, from);
   for (const profile of profiles) openAccount(db, profile, config, from);
   const counts: Record<string, number> = {}, regimes = new Map<number, string>();

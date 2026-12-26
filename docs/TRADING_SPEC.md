@@ -107,3 +107,19 @@ Sebelumnya A/B/C = satu strategi dengan tiga tingkat risiko. Sekarang tiga strat
 - A dicek sekali per hari UTC. Hari yang terlewat dikejar saat start berikutnya. Setelah stop darurat, A menunggu persilangan baru.
 - B tidak punya data korelasi: pasangan dianggap berkorelasi dan beta tinggi.
 - Daily loss 3% dan drawdown 10% berlaku sama untuk ketiganya. Pengaturan yang dikunci tiap strategi tidak bisa diubah dari Settings.
+
+### Profil D, E, F (operator, 2026-12-26)
+| | D · Trend long/short | E · Funding carry | F · Hold BTC |
+|---|---|---|---|
+| Aturan | tutup harian = tertinggi/terendah 20 hari | funding ≥ 0,09%/hari: spot long + futures short jumlah sama | beli BTC spot sekali |
+| Aset | 5 terbesar menurut median volume 30 hari, ada di universe spot dan futures | 25 koin di `carry-live.ts`, maks 2 pasang | BTC |
+| Keluar | tengah channel: stop keras saat masuk, lalu trailing di tutup harian | funding harian negatif; stop 20% per kaki, kaki lain ikut ditutup dalam 1 menit | tidak ada |
+| Risiko per trade | 1%, searah maks 5% | 2,4% per kaki, dihitung seolah tanpa hedge | tanpa stop praktis; ukuran sama dengan A |
+| Leverage | 2 | 1 | 1 |
+| Versi sinyal | `donchian-1.0.0` | `carry-1.0.1` | `hold-1.0.0` |
+| Bukti | [DONCHIAN_20](research/DONCHIAN_20.md): belum terbukti, drawdown 25% | [NOVEL_STRATEGIES](scanner/research/NOVEL_STRATEGIES.md): +0,4%/tahun | pembanding |
+
+- A, D, E, F dicek sekali per hari UTC, mulai 00:05. Data gagal atau entry diblokir: dicoba lagi tiap 15 menit.
+- D: satu koin tanpa data membatalkan entry hari itu, karena urutan lima terbesar bisa berubah.
+- E: kedua kaki dibuka dalam satu transaksi atau tidak sama sekali. Funding harus dari exchange yang sama dengan kontraknya. Funding tidak diketahui: posisi dibiarkan.
+- F adalah pembanding: dikecualikan dari batas risiko 3% per trade (D-13).

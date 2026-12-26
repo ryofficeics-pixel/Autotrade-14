@@ -1,5 +1,9 @@
 # Changelog
 
+## AT14 · 2026-12-26 · profiles D, E, F
+Added
+- D `donchian-1.0.0`, E `carry-1.0.1` (existing rule, now traded on paper), F `hold-1.0.0`. An existing database keeps its accounts and settings; the new accounts are added at the next start.
+
 ## AT14 · 2026-12-26 · `SIGNAL_VERSION` unchanged (v6.1.2)
 Changed
 - Profiles are three strategies instead of one at three risk levels: A `trend-1.0.0`, B `scalp-1.0.0`, C scanner signals on futures only.

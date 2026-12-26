@@ -11,8 +11,9 @@ import { all, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
 import { DAY, boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
 import type { MarketPort } from "@/worker/market";
+import type { CarryRow, CarrySignal } from "@/lib/strategies/carry-live";
 import type { DailyBar } from "@/lib/strategies/extreme";
-import { scalp, trend } from "@/worker/strategies";
+import { carry, donchian, hold, pairs, scalp, trend } from "@/worker/strategies";
 
 const HOUR = 3_600_000;
 const SLOT_TIME = Date.UTC(2026, 0, 5, 12, 0);
@@ -30,7 +31,8 @@ class FakeMarket implements MarketPort {
   price = 100;
   skew = 0;
   scanMarket: "SPOT" | "USDT_PERPETUAL" = "USDT_PERPETUAL";
-  daily: number[] = [];
+  closes: number[] = [];
+  funding: Array<Partial<CarryRow> & { symbol: string }> = [];
   fail = new Set<string>();
   bars: (open: number) => MinuteBar | null = (openTime) => ({ bar: { openTime, open: this.price, high: this.price, low: this.price, close: this.price, volume: 1e5, closeTime: openTime + MINUTE - 1 }, mark: null, funding: null });
   calls: string[] = [];
@@ -44,10 +46,11 @@ class FakeMarket implements MarketPort {
     const result = { symbol: "XUSDT", signalVersion: "v", tier: "A", status: "READY", direction: "LONG", marketType: this.scanMarket, entryType: "MARKET", entry: 100, stopLoss: 95, takeProfit1: 110, riskRewardT1: 2, quoteVolume: 1e7, instrument: this.scanMarket === "SPOT" ? X : PERP, setup: { type: "BREAKOUT_CONTINUATION", qualityScore: 80, blockers: [] }, costs: buildCostModel({ marketType: this.scanMarket, side: "LONG" }) };
     return { results: [result], deepScanCount: 1, failedScanCount: 0, failures: [], sourceHealth: {}, futuresProvider: null, btcRegime: { aboveSma100: true, close: 1, sma100: 1, asOf: 0 }, breadth: { sample: { pctAboveEma50: 60 } } } as unknown as ScanResponseBody;
   }
-  async btcDaily(): Promise<DailyBar[]> {
+  async carry() { this.call("carry"); return { rows: this.funding.map((row) => ({ ok: true, source: "BINANCE", on: true, stateKnown: true, lastDay: new Date(this.time - DAY).toISOString().slice(0, 10), lastDayFunding: 0.001, ...row })) } as unknown as CarrySignal; }
+  async daily(): Promise<DailyBar[]> {
     this.call("daily");
     const today = Math.floor(this.time / DAY) * DAY;
-    return this.daily.map((close, i) => ({ openTime: today - (this.daily.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1 }));
+    return this.closes.map((close, i) => ({ openTime: today - (this.closes.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1e7 }));
   }
   async btcHourly() { this.call("btc"); return wave(7); }
   async hourly() { this.call("hourly"); return wave(5, 721); }
@@ -64,7 +67,7 @@ let db: Db, market: FakeMarket;
 const sleep = async (ms: number) => { market.time += ms; };
 const cycle = (slot = SLOT_TIME) => decide(db, market, slot, sleep);
 const positions = () => all<Position>(db, "SELECT * FROM positions ORDER BY id");
-const sound = () => { for (const profile of ["A", "B", "C"]) expect(invariantProblems(db, profile)).toEqual([]); };
+const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F"]) expect(invariantProblems(db, profile)).toEqual([]); };
 const command = (name: string, params = {}) => { run(db, "INSERT INTO commands (command, params, note, created_at) VALUES (?, ?, '', ?)", name, JSON.stringify(params), market.time); return runCommands(db, market); };
 
 beforeEach(async () => { db = openDb(":memory:"); market = new FakeMarket(); boot(db, market.time - HOUR); await refreshUniverse(db, market); });
@@ -212,8 +215,8 @@ describe("operator", () => {
 
 describe("profile A: BTC trend on spot", () => {
   const up = [...Array(120).fill(90), 100], down = [...Array(120).fill(110), 100];
-  beforeEach(() => { market.daily = up; });
-  const nextDay = (closes: number[]) => { market.time += DAY; market.daily = closes; };
+  beforeEach(() => { market.closes = up; });
+  const nextDay = (closes: number[]) => { market.time += DAY; market.closes = closes; };
 
   it("buys BTC spot above the average, once, keeps it for weeks, and sells on the first close below", async () => {
     await trend(db, market);
@@ -229,7 +232,7 @@ describe("profile A: BTC trend on spot", () => {
     sound();
   });
   it("stays in cash below the average", async () => {
-    market.daily = down;
+    market.closes = down;
     await trend(db, market);
     expect(positions()).toEqual([]);
   });
@@ -253,7 +256,7 @@ describe("profile A: BTC trend on spot", () => {
     expect(positions().map((p) => p.status)).toEqual(["CLOSED", "OPEN"]);
   });
   it("missing or stale daily data or a failed book: no trade, retried after 15 minutes", async () => {
-    for (const break_ of [() => market.fail.add("daily"), () => { market.fail.clear(); market.daily = up.slice(0, 50); }, () => { market.daily = up; market.fail.add("book"); }]) {
+    for (const break_ of [() => market.fail.add("daily"), () => { market.fail.clear(); market.closes = up.slice(0, 50); }, () => { market.closes = up; market.fail.add("book"); }]) {
       break_();
       await trend(db, market);
       expect(positions()).toEqual([]);
@@ -322,4 +325,130 @@ describe("profile B: scalping", () => {
     await scalp(db, market);
     expect(positions()).toEqual([]);
   });
+});
+
+describe("profile D: 20-day trend on futures", () => {
+  /** A year of 1% moves around 95; the price then closes at the edge of its range. */
+  const year = Array.from({ length: 380 }, (_, i) => 95 + (i % 2));
+  const days = async (closes: number[], price: number) => { market.time += DAY; market.closes = closes; market.price = price; await refreshUniverse(db, market); await donchian(db, market); };
+
+  it("goes long at a closing high on futures and leaves at the tightened middle", async () => {
+    market.closes = [...year, 100];
+    await donchian(db, market);
+    expect(positions().map((p) => [p.profile, p.market, p.side, p.setup])).toEqual([["D", "futures", "LONG", "DONCHIAN_20"], ["D", "futures", "LONG", "DONCHIAN_20"]]);
+    expect(positions()[0].stop).toBeCloseTo(97.5, 1);
+    expect(positions()[0].actual_risk / 1e8).toBeLessThanOrEqual(4);
+    await days([...year, 100, 110], 110);
+    expect(livePositions(db)).toHaveLength(2);
+    // Above the first stop of 97.5 but below the middle of the later range, 102.5.
+    await days([...year, 100, 110, 101], 101);
+    expect(positions().map((p) => p.exit_reason)).toEqual(["SIGNAL", "SIGNAL"]);
+    sound();
+  });
+  it("goes short at a closing low, and does nothing inside the range", async () => {
+    market.closes = [...year, 95.5];
+    await donchian(db, market);
+    expect(positions()).toEqual([]);
+    await days([...year, 95.5, 90], 90);
+    expect(positions().map((p) => p.side)).toEqual(["SHORT", "SHORT"]);
+    sound();
+  });
+  it("trades nothing on missing data or less than a year of history", async () => {
+    market.fail.add("daily");
+    market.closes = [...year, 100];
+    await donchian(db, market);
+    market.fail.clear();
+    await days([...year.slice(-300), 100], 100);
+    expect(positions()).toEqual([]);
+  });
+});
+
+describe("profile E: funding carry", () => {
+  const next = async () => { market.time += DAY; await refreshUniverse(db, market); await carry(db, market); };
+  beforeEach(() => { market.funding = [{ symbol: "BTCUSDT" }]; });
+
+  it("opens equal spot and futures legs, collects funding, and closes both when funding turns", async () => {
+    await carry(db, market);
+    const [short, long] = positions();
+    expect([short, long].map((p) => [p.profile, p.market, p.side, p.leverage])).toEqual([["E", "futures", "SHORT", 1], ["E", "spot", "LONG", 1]]);
+    expect(Number(long.qty) / Number(short.qty)).toBeCloseTo(1, 2);
+    expect(short.mark * Number(short.qty)).toBeGreaterThan(40);
+    const flat = market.bars;
+    market.bars = (open) => ({ ...flat(open)!, funding: open % (8 * HOUR) === 0 ? 0.001 : null });
+    market.time += 9 * HOUR;
+    await minute(db, market);
+    expect(positions()[0].funding).toBeGreaterThan(0);
+    market.funding = [{ symbol: "BTCUSDT", on: false, stateKnown: false }];
+    await next();
+    expect(livePositions(db)).toHaveLength(2); // unknown state: stay hedged
+    market.funding = [{ symbol: "BTCUSDT", on: false }];
+    await next();
+    expect(positions().map((p) => p.exit_reason)).toEqual(["SIGNAL", "SIGNAL"]);
+    sound();
+  });
+  it("two coins fit, a third does not", async () => {
+    market.funding = [{ symbol: "BTCUSDT" }, { symbol: "XUSDT", lastDayFunding: 0.002 }];
+    await carry(db, market);
+    expect(positions().map((p) => p.key.split(":")[2])).toEqual(["XUSDT", "XUSDT", "BTCUSDT", "BTCUSDT"]);
+    sound();
+  });
+  it("leaves nothing behind when the second leg is refused", async () => {
+    market.funding = [{ symbol: "XUSDT" }];
+    const book = market.book.bind(market);
+    market.book = async (instrument?: Instrument) => { const item = await book(); return instrument?.marketType === "SPOT" ? { ...item, asks: [[100, 0.001]] } : item; };
+    await carry(db, market);
+    expect(positions()).toEqual([]);
+    expect(one(db, "SELECT detail FROM events WHERE code = 'CARRY'")).toMatchObject({ detail: expect.stringContaining("skipped XUSDT") });
+    sound();
+  });
+  it("ignores stale funding, funding of another exchange, and closes a lone leg", async () => {
+    market.funding = [{ symbol: "BTCUSDT", lastDay: "2026-01-01" }, { symbol: "XUSDT", source: "GATE" }];
+    await carry(db, market);
+    expect(positions()).toEqual([]);
+    market.funding = [{ symbol: "BTCUSDT" }];
+    await next();
+    market.price = 125;
+    market.time += 2 * MINUTE;
+    await minute(db, market);
+    expect(positions().map((p) => p.exit_reason)).toEqual(["STOP", null]);
+    await pairs(db, market);
+    expect(positions().map((p) => p.exit_reason)).toEqual(["STOP", "SIGNAL"]);
+    sound();
+  });
+});
+
+describe("profile F: hold BTC", () => {
+  it("buys once, survives a crash and never trades again", async () => {
+    await hold(db, market);
+    expect(positions()).toMatchObject([{ profile: "F", key: "BINANCE:SPOT:BTCUSDT", status: "OPEN" }]);
+    market.price = 40;
+    market.time += 2 * MINUTE;
+    await minute(db, market);
+    expect(positions()[0].status).toBe("OPEN");
+    await command("CLOSE_ALL");
+    await command("RESUME");
+    market.time += DAY;
+    await refreshUniverse(db, market);
+    await hold(db, market);
+    expect(positions()).toHaveLength(1);
+    sound();
+  });
+  it("A and F take the same size", async () => {
+    market.closes = [...Array(120).fill(90), 100];
+    await trend(db, market);
+    await hold(db, market);
+    const [a, f] = positions().map((p) => Number(p.qty));
+    expect(f / a).toBeCloseTo(1, 1);
+  });
+});
+
+it("a database from before D, E and F keeps its accounts and settings and gains the new ones", () => {
+  const old = openDb(":memory:"), { A, B, C } = DEFAULT_CONFIG.profiles;
+  run(old, "INSERT INTO config_versions (json, activated_at) VALUES (?, 1)", JSON.stringify({ ...DEFAULT_CONFIG, dailyLoss: 0.02, profiles: { A, B: { ...B, riskPerTrade: 0.005 }, C } }));
+  boot(old, market.time);
+  boot(old, market.time + 1);
+  const stored = all<{ json: string }>(old, "SELECT json FROM config_versions ORDER BY id").map((row) => JSON.parse(row.json));
+  expect(stored).toHaveLength(2);
+  expect(stored[1]).toMatchObject({ dailyLoss: 0.02, profiles: { B: { riskPerTrade: 0.005 }, D: DEFAULT_CONFIG.profiles.D } });
+  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(6);
 });

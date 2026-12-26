@@ -1,15 +1,24 @@
 import type { RiskConfig } from "../risk/config";
 
 /** One strategy per profile (docs/TRADING_SPEC.md §11). No server imports: the browser shows these texts. */
-export type Profile = "A" | "B" | "C";
-interface Strategy { name: string; rule: string; evidence: string; /** Wins over the shared risk settings: the rule was defined with these values. */ fixed: Partial<RiskConfig> }
+export type Profile = "A" | "B" | "C" | "D" | "E" | "F";
+interface Strategy {
+  name: string; rule: string; evidence: string;
+  /** Wins over the shared risk settings: the rule was defined with these values. */
+  fixed: Partial<RiskConfig>;
+  /** Wins over the profile's own risk settings. */
+  risk?: RiskConfig["profiles"][string];
+}
+
+/** No practical time limit: the rule itself ends the trade. */
+const UNTIL_SIGNAL = 87_600;
 
 export const STRATEGIES: Record<Profile, Strategy> = {
   A: {
     name: "Safe spot",
     rule: "Holds BTC on spot while its daily close is above the 100-day average, otherwise cash. Checked once a day.",
     evidence: "Backtest Mar 2025 – Dec 2026, fully invested: +8%, drawdown 25%. Not proven.",
-    fixed: { futuresEnabled: false, maxSpotPositions: 1, maxStop: 0.15, maxHoldHours: 87_600 },
+    fixed: { futuresEnabled: false, maxSpotPositions: 1, maxStop: 0.15, maxHoldHours: UNTIL_SIGNAL },
   },
   B: {
     name: "Scalping",
@@ -23,6 +32,30 @@ export const STRATEGIES: Record<Profile, Strategy> = {
     evidence: "Backtest 2023 – 2026 on futures: −0.11R per trade after costs. Loses.",
     fixed: { spotEnabled: false },
   },
+  D: {
+    name: "Trend long/short",
+    rule: "Futures on the five most traded coins. Long at a 20-day closing high, short at a 20-day closing low, out at the middle of that range. Checked once a day.",
+    evidence: "Backtest Mar 2025 – Dec 2026: +36%, drawdown 25%, above this account's 10% limit, so entries would have stopped. Not proven.",
+    // Five coins may move together, so the shared-direction limit is five trades of 1%.
+    fixed: { spotEnabled: false, maxPositions: 5, maxFuturesPositions: 5, maxStop: 0.2, maxClusterRisk: 0.05, maxHoldHours: UNTIL_SIGNAL },
+  },
+  E: {
+    name: "Funding carry",
+    rule: "Buys a coin on spot and shorts the same amount on futures while shorts are paid at least 0.09% funding a day. Up to two coins. Checked once a day.",
+    evidence: "Backtest Jul 2024 – Nov 2026 with four coins: +0.4% a year. Small, and often idle.",
+    fixed: { maxPositions: 4, maxSpotPositions: 2, maxFuturesPositions: 2, maxWalletShare: 0.225, leverage: 1, maxStop: 0.21, maxClusterRisk: 0.05, maxHoldHours: UNTIL_SIGNAL },
+  },
+  F: {
+    name: "Hold BTC",
+    rule: "Buys BTC on spot once and keeps it. A benchmark for the others, without a working stop.",
+    evidence: "Mar 2025 – Dec 2026, fully invested: −46%, drawdown 65%.",
+    // The wallet share gives the same position size as profile A, so the two can be compared.
+    fixed: { futuresEnabled: false, maxSpotPositions: 1, maxWalletShare: 0.325, maxStop: 0.96, maxHoldHours: UNTIL_SIGNAL },
+    risk: { riskPerTrade: 0.17, maxOpenRisk: 0.17 },
+  },
 };
 
-export const configFor = (config: RiskConfig, profile: string): RiskConfig => ({ ...config, ...STRATEGIES[profile as Profile]?.fixed });
+export function configFor(config: RiskConfig, profile: string): RiskConfig {
+  const strategy = STRATEGIES[profile as Profile];
+  return { ...config, ...strategy?.fixed, ...(strategy?.risk && { profiles: { ...config.profiles, [profile]: strategy.risk } }) };
+}

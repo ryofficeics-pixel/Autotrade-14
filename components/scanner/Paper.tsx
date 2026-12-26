@@ -14,7 +14,7 @@ type Paper = JsonState<PaperState>;
 /** The worker writes a heartbeat every minute. */
 const WORKER_LATE_MS = 3 * 60_000;
 
-const NOT_VALIDATED = "Strategies not validated: B and C lost money in backtests after costs, A is not proven. Paper money only.";
+const NOT_VALIDATED = "Strategies not validated: B and C lost money in backtests after costs, the others are not proven. Paper money only.";
 
 const usd = (value: number | null, signed = false) => (value === null || !Number.isFinite(value) ? NA : `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)} USDT`);
 const quantity = (value: number) => Number(value.toPrecision(8)).toString();
@@ -125,8 +125,8 @@ export function PositionsView({ paper, now }: { paper: Paper; now: number }) {
   );
 }
 
-const LINE = ["var(--blue)", "var(--amber)", "var(--green)"];
-const DASH = [undefined, "6 3", "2 3"];
+const LINE = ["var(--blue)", "var(--amber)", "var(--green)", "var(--red)", "var(--text)", "var(--muted)"];
+const DASH = [undefined, "6 3", "2 3", "10 3", "8 3 2 3", "1 4"];
 
 function EquityChart({ profiles }: { profiles: PaperPerformance["profiles"] }) {
   const points = profiles.flatMap((profile) => profile.curve);

@@ -28,6 +28,9 @@ Sejak 2026-12-26 tiap profil adalah strategi sendiri: [TRADING_SPEC §11](TRADIN
 | A Safe spot | 2.00% | spot saja, 1 posisi, stop maks 15%, tanpa batas waktu |
 | B Scalping | 0.75% | stop min 0.2%, R:R net min 0, maks 1 jam, cooldown stop 15 menit, cooldown rugi beruntun 1 jam |
 | C Futures | 2.00% | futures saja |
+| D Trend | 1.00% | futures saja, 5 posisi, stop maks 20%, risiko searah maks 5%, tanpa batas waktu |
+| E Carry | 2.40% per kaki | 2 spot + 2 futures, leverage 1, risiko searah maks 5%, tanpa batas waktu |
+| F Hold BTC | 17% (tanpa stop praktis) | 1 posisi spot, pembanding |
 
 Fill model sama; modal, posisi, ledger, breaker terpisah. Untuk C, R-03 = 6%.
 
