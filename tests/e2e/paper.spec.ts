@@ -23,12 +23,12 @@ test("every screen carries the PAPER label", async ({ page }) => {
 test("overview shows equity, limits and why a profile is blocked", async ({ page }) => {
   await mock(page);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Paper account" })).toContainText("Strategy not validated");
+  await expect(page.getByRole("region", { name: "Paper account" })).toContainText("Strategies not validated");
   const c = page.getByRole("article", { name: "Profile C" });
   await expect(c).toContainText("Entries blocked");
   await expect(c).toContainText("3 losses in a row");
   await expect(page.getByRole("article", { name: "Profile B" })).toContainText("400.20 USDT");
-  await expect(page.getByRole("region", { name: "Last decision cycle" })).toContainText("Setup 58");
+  await expect(page.getByRole("region", { name: "Last scanner cycle" })).toContainText("Setup 58");
 });
 
 test("a stopped worker and missing paper data are said plainly", async ({ page }) => {

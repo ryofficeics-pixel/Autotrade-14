@@ -90,3 +90,20 @@ Ranking bila slot terbatas: EV_R, lalu likuiditas. Bobot 40/30/15/10/5 dari disk
 
 ## 10. Exit
 Stop, target, time-stop (horizon), invalidasi data berkepanjangan, likuidasi, perintah operator. Tidak ada pelebaran stop. Tidak ada averaging down.
+
+## 11. Strategi per profil (operator, 2026-12-26)
+Sebelumnya A/B/C = satu strategi dengan tiga tingkat risiko. Sekarang tiga strategi terpisah; akun, ledger, dan breaker tetap terpisah. Kode: `lib/decision/strategies.ts`.
+
+| | A · Safe spot | B · Scalping | C · Futures |
+|---|---|---|---|
+| Aturan | BTC spot selama tutup harian > SMA100, selain itu kas | breakout 60 menit di candle 1 menit, volume > 3× | sinyal scanner 15 menit, futures saja |
+| Arah | long | long di spot, short di futures | long/short |
+| Aset | BTC | BTC ETH SOL XRP DOGE BNB | universe futures |
+| Keluar | tutup harian di bawah SMA100; stop darurat 12% | target 0,5%, stop 0,3%, maks 1 jam | stop, target, 24 jam |
+| Risiko per trade | 2% | 0,75% | 2% |
+| Versi sinyal | `trend-1.0.0` | `scalp-1.0.0` | `SIGNAL_VERSION` (tidak berubah) |
+| Bukti | [EXTREME_STRATEGY](scanner/research/EXTREME_STRATEGY.md): belum terbukti | [SCALPING](research/SCALPING.md): **rugi sebesar biaya** | [PORTFOLIO_BACKTEST](research/PORTFOLIO_BACKTEST.md): **rugi** |
+
+- A dicek sekali per hari UTC. Hari yang terlewat dikejar saat start berikutnya. Setelah stop darurat, A menunggu persilangan baru.
+- B tidak punya data korelasi: pasangan dianggap berkorelasi dan beta tinggi.
+- Daily loss 3% dan drawdown 10% berlaku sama untuk ketiganya. Pengaturan yang dikunci tiap strategi tidak bisa diubah dari Settings.

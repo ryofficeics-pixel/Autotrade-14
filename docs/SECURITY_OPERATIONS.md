@@ -43,8 +43,8 @@ sudo systemctl enable --now at14-worker at14-web
 journalctl -u at14-worker -f
 ```
 Buka UI dari laptop: `ssh -L 3000:127.0.0.1:3000 user@vps`, lalu `http://127.0.0.1:3000`.
-Pindah host: hentikan worker, salin `data/at14.db` (atau file `data/backup/` terbaru), pasang di host baru.
-Restore: hentikan worker, ganti `data/at14.db` dengan backup, hapus `at14.db-wal` dan `at14.db-shm`, nyalakan.
+Pindah host: hentikan worker, salin `data/at14-abc.db` (atau file `data/backup/` terbaru), pasang di host baru.
+Restore: hentikan worker, ganti `data/at14-abc.db` dengan backup, hapus `at14-abc.db-wal` dan `at14-abc.db-shm`, nyalakan.
 
 ## Runbook singkat
 | Gejala | Tindakan |

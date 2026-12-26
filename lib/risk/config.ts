@@ -33,7 +33,7 @@ export interface RiskConfig {
 
 export const DEFAULT_CONFIG: RiskConfig = {
   capital: { spot: 200, futures: 200 },
-  profiles: { A: { riskPerTrade: 0.005, maxOpenRisk: 0.0225 }, B: { riskPerTrade: 0.0075, maxOpenRisk: 0.0225 }, C: { riskPerTrade: 0.02, maxOpenRisk: 0.06 } },
+  profiles: { A: { riskPerTrade: 0.02, maxOpenRisk: 0.0225 }, B: { riskPerTrade: 0.0075, maxOpenRisk: 0.0225 }, C: { riskPerTrade: 0.02, maxOpenRisk: 0.06 } },
   maxPositions: 3, maxSpotPositions: 2, maxFuturesPositions: 1, maxWalletShare: 0.5, leverage: 2,
   dailyLoss: 0.03, drawdown: 0.1, lossStreak: 3, streakCooldownHours: 4, stopCooldownHours: 4,
   minGrossRR: 1.5, minNetRR: 1, minStop: 0.005, maxStop: 0.08, minEvR: 0.1, correlation: 0.8, maxNetBeta: 1.5,

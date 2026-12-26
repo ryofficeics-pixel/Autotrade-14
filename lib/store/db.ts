@@ -3,7 +3,8 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 export type Db = DatabaseSync;
-export const dbPath = (): string => resolve(process.env.AT14_DB ?? "data/at14.db");
+/** A new file since the profiles became three strategies: `data/at14.db` keeps the earlier run. Also in scripts/start-local.mjs. */
+export const dbPath = (): string => resolve(process.env.AT14_DB ?? "data/at14-abc.db");
 
 /** One entry per schema version. Never edit a released entry: append a new one. */
 const MIGRATIONS: string[] = [`

@@ -96,7 +96,7 @@ function stop() {
 
 /** The worker refreshes its lock every minute, so a fresh lock with a live pid is ours and not some other program. */
 async function stopWorker() {
-  const file = resolve(process.env.AT14_DB ?? "data/at14.db");
+  const file = resolve(process.env.AT14_DB ?? "data/at14-abc.db");
   if (!existsSync(file)) return;
   const { DatabaseSync } = await import("node:sqlite");
   const holder = () => {

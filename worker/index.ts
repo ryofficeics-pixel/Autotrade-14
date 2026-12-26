@@ -1,10 +1,11 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { errorMessage } from "@/lib/market/http";
 import { utcDay } from "@/lib/portfolio/engine";
 import { dbPath, getMeta, logEvent, openDb, setMeta, type Db } from "@/lib/store/db";
 import { boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
 import { liveMarket } from "./market";
+import { scalp, trend } from "./strategies";
 
 /**
  * The paper-trading process and the only writer besides the web's command inserts. One sequential loop: nothing here runs
@@ -26,11 +27,11 @@ function backup(db: Db): void {
   const day = utcDay(Date.now());
   if (getMeta(db, "backup_day") === day) return;
   mkdirSync(folder, { recursive: true });
-  const file = join(folder, `at14-${day}.db`);
+  const name = basename(dbPath(), ".db"), file = join(folder, `${name}-${day}.db`);
   rmSync(file, { force: true });
   db.prepare("VACUUM INTO ?").run(file);
   setMeta(db, "backup_day", day);
-  readdirSync(folder).filter((name) => /^at14-\d{4}-\d\d-\d\d\.db$/.test(name)).sort().slice(0, -KEEP_BACKUPS).forEach((name) => rmSync(join(folder, name)));
+  readdirSync(folder).filter((item) => item.startsWith(`${name}-2`) && item.endsWith(".db")).sort().slice(0, -KEEP_BACKUPS).forEach((item) => rmSync(join(folder, item)));
 }
 
 async function main() {
@@ -51,6 +52,8 @@ async function main() {
       await minute(db, liveMarket);
       setMeta(db, "lock", `${process.pid}:${Date.now()}`);
       await refreshUniverse(db, liveMarket);
+      await scalp(db, liveMarket);
+      await trend(db, liveMarket);
       const slot = Math.floor(Date.now() / SLOT) * SLOT;
       const age = Date.now() - slot;
       if (once || (age >= 3_000 && age < SLOT / 3)) await decide(db, liveMarket, slot);

@@ -9,12 +9,16 @@ import type { ScanResponseBody } from "@/lib/scan/run-scan";
 import { buildCostModel } from "@/lib/signals/costs";
 import { all, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
-import { boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
+import { DAY, boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
 import type { MarketPort } from "@/worker/market";
+import type { DailyBar } from "@/lib/strategies/extreme";
+import { scalp, trend } from "@/worker/strategies";
 
 const HOUR = 3_600_000;
 const SLOT_TIME = Date.UTC(2026, 0, 5, 12, 0);
 const X: Instrument = { exchange: "BINANCE", marketType: "SPOT", symbol: "XUSDT", nativeSymbol: "XUSDT", baseAsset: "X", quoteAsset: "USDT", settleAsset: null, status: "TRADING", contractType: null, tickSize: 0.01, stepSize: 0.001, minQty: 0.001, minNotional: 5, contractSize: null, listingTime: null, deliveryTime: null };
+const PERP: Instrument = { ...X, marketType: "USDT_PERPETUAL", settleAsset: "USDT" };
+const named = (instrument: Instrument, base: string): Instrument => ({ ...instrument, symbol: `${base}USDT`, nativeSymbol: `${base}USDT`, baseAsset: base });
 const wave = (seed: number, bars = 2161): Candle[] => Array.from({ length: bars }, (_, i) => {
   const close = 100 * (1 + 0.004 * Math.sin(i / seed));
   const spread = 0.002 * (1 + 0.5 * Math.sin(i / 50));
@@ -25,18 +29,25 @@ class FakeMarket implements MarketPort {
   time = SLOT_TIME + 5_000;
   price = 100;
   skew = 0;
+  scanMarket: "SPOT" | "USDT_PERPETUAL" = "USDT_PERPETUAL";
+  daily: number[] = [];
   fail = new Set<string>();
   bars: (open: number) => MinuteBar | null = (openTime) => ({ bar: { openTime, open: this.price, high: this.price, low: this.price, close: this.price, volume: 1e5, closeTime: openTime + MINUTE - 1 }, mark: null, funding: null });
   calls: string[] = [];
   call(name: string) { this.calls.push(name); if (this.fail.has(name)) throw new Error(`${name} down`); }
   now = () => this.time;
   async serverTime() { this.call("time"); return this.time + this.skew; }
-  async universe(market: "spot" | "futures") { this.call("universe"); return [{ instrument: market === "spot" ? X : { ...X, marketType: "USDT_PERPETUAL" as const }, rank: 1, quoteVolume: 1e7, spreadBps: 1, depth: 1e6, reason: null }]; }
+  async universe(market: "spot" | "futures") { this.call("universe"); return [X, named(X, "BTC")].map((item, i) => ({ instrument: market === "spot" ? item : { ...item, marketType: "USDT_PERPETUAL" as const, settleAsset: "USDT" }, rank: i + 1, quoteVolume: 1e7, spreadBps: 1, depth: 1e6, reason: null })); }
   async scan(_: ReadonlySet<string>, onCandles?: Parameters<MarketPort["scan"]>[1]) {
     this.call("scan");
-    onCandles?.("BINANCE:SPOT:XUSDT", { m15: [{ openTime: SLOT_TIME - SLOT, open: 100, high: 100, low: 100, close: 100, volume: 1, closeTime: SLOT_TIME - 1 }] }, null);
-    const result = { symbol: "XUSDT", signalVersion: "v", tier: "A", status: "READY", direction: "LONG", marketType: "SPOT", entryType: "MARKET", entry: 100, stopLoss: 95, takeProfit1: 110, riskRewardT1: 2, quoteVolume: 1e7, instrument: X, setup: { type: "BREAKOUT_CONTINUATION", qualityScore: 80, blockers: [] }, costs: buildCostModel({ marketType: "SPOT", side: "LONG" }) };
+    onCandles?.("BINANCE:USDT_PERPETUAL:XUSDT", { m15: [{ openTime: SLOT_TIME - SLOT, open: 100, high: 100, low: 100, close: 100, volume: 1, closeTime: SLOT_TIME - 1 }] }, null);
+    const result = { symbol: "XUSDT", signalVersion: "v", tier: "A", status: "READY", direction: "LONG", marketType: this.scanMarket, entryType: "MARKET", entry: 100, stopLoss: 95, takeProfit1: 110, riskRewardT1: 2, quoteVolume: 1e7, instrument: this.scanMarket === "SPOT" ? X : PERP, setup: { type: "BREAKOUT_CONTINUATION", qualityScore: 80, blockers: [] }, costs: buildCostModel({ marketType: this.scanMarket, side: "LONG" }) };
     return { results: [result], deepScanCount: 1, failedScanCount: 0, failures: [], sourceHealth: {}, futuresProvider: null, btcRegime: { aboveSma100: true, close: 1, sma100: 1, asOf: 0 }, breadth: { sample: { pctAboveEma50: 60 } } } as unknown as ScanResponseBody;
+  }
+  async btcDaily(): Promise<DailyBar[]> {
+    this.call("daily");
+    const today = Math.floor(this.time / DAY) * DAY;
+    return this.daily.map((close, i) => ({ openTime: today - (this.daily.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1 }));
   }
   async btcHourly() { this.call("btc"); return wave(7); }
   async hourly() { this.call("hourly"); return wave(5, 721); }
@@ -59,28 +70,32 @@ const command = (name: string, params = {}) => { run(db, "INSERT INTO commands (
 beforeEach(async () => { db = openDb(":memory:"); market = new FakeMarket(); boot(db, market.time - HOUR); await refreshUniverse(db, market); });
 
 describe("decision cycle", () => {
-  it("enters once per profile, sized by its risk, and stores signal, decisions and candles", async () => {
+  it("trades scanner signals in profile C only and stores signal, decision and candles", async () => {
     await cycle();
-    expect(positions().map((p) => [p.profile, p.status])).toEqual([["A", "OPEN"], ["B", "OPEN"], ["C", "OPEN"]]);
-    const [a, b, c] = positions().map((p) => p.actual_risk);
-    expect(b / a).toBeCloseTo(1.5, 1);
-    expect(c).toBeGreaterThan(b); // 2% is cut by the 50% wallet cap
+    expect(positions().map((p) => [p.profile, p.market, p.status])).toEqual([["C", "futures", "OPEN"]]);
+    expect(one(db, "SELECT COUNT(*) AS n FROM decisions")).toEqual({ n: 1 });
     expect(positions()[0].opened_at).toBeGreaterThanOrEqual(SLOT_TIME + 6_000);
     expect(one(db, "SELECT COUNT(*) AS n FROM candles")).toEqual({ n: 1 });
     sound();
+  });
+  it("records a spot signal without trading it", async () => {
+    market.scanMarket = "SPOT";
+    await cycle();
+    expect(positions()).toEqual([]);
+    expect(one<{ passed: number; gates: string }>(db, "SELECT passed, gates FROM signals")).toMatchObject({ passed: 0, gates: expect.stringContaining("FUTURES_ONLY") });
   });
   it("is idempotent: the same candle never trades twice, even after a restart", async () => {
     await cycle();
     boot(db, market.time);
     await cycle();
-    expect(positions()).toHaveLength(3);
+    expect(positions()).toHaveLength(1);
     expect(market.calls.filter((name) => name === "scan")).toHaveLength(1);
   });
   it("rejects the next candle's repeat signal and records why", async () => {
     await cycle();
     market.time = SLOT_TIME + SLOT + 5_000;
     await cycle(SLOT_TIME + SLOT);
-    expect(positions()).toHaveLength(3);
+    expect(positions()).toHaveLength(1);
     const last = one<{ action: string; checks: string }>(db, "SELECT action, checks FROM decisions ORDER BY id DESC LIMIT 1")!;
     expect(last.action).toBe("REJECT");
     expect(JSON.parse(last.checks).filter((c: { ok: boolean }) => !c.ok).map((c: { rule: string }) => c.rule)).toContain("DUPLICATE");
@@ -89,7 +104,7 @@ describe("decision cycle", () => {
     market.price = 94;
     await cycle();
     expect(positions()).toEqual([]);
-    expect(one(db, "SELECT COUNT(*) AS n FROM decisions WHERE action = 'REJECT'")).toEqual({ n: 3 });
+    expect(one(db, "SELECT COUNT(*) AS n FROM decisions WHERE action = 'REJECT'")).toEqual({ n: 1 });
   });
   it.each(["scan", "book", "btc"])("%s failure: no entry", async (name) => {
     market.fail.add(name);
@@ -99,11 +114,11 @@ describe("decision cycle", () => {
   it("missing correlation history counts as correlated: only one position per profile's cluster budget", async () => {
     market.fail.add("hourly");
     await cycle();
-    expect(positions()).toHaveLength(3); // first position is fine, unknown beta is assumed high
+    expect(positions()).toHaveLength(1); // a first position is fine, unknown beta is assumed high
   });
   it("no universe, or one older than yesterday, blocks trading", async () => {
-    expect(todaysUniverse(db, market.time).size).toBe(2);
-    expect(todaysUniverse(db, market.time + 24 * HOUR).size).toBe(2);
+    expect(todaysUniverse(db, market.time).size).toBe(4);
+    expect(todaysUniverse(db, market.time + 24 * HOUR).size).toBe(4);
     expect(todaysUniverse(db, market.time + 48 * HOUR).size).toBe(0);
     market.time += 48 * HOUR;
     await cycle(SLOT_TIME + 48 * HOUR);
@@ -136,7 +151,7 @@ describe("minute loop", () => {
     market.bars = (open) => { const item = flat(open)!; return open === SLOT_TIME + 30 * MINUTE ? { ...item, bar: { ...item.bar, low: 94 } } : item; };
     market.time += 5 * HOUR;
     await minute(db, market);
-    expect(positions().map((p) => [p.exit_reason, p.recovered, p.closed_at])).toEqual(Array(3).fill(["STOP", 1, SLOT_TIME + 31 * MINUTE - 1]));
+    expect(positions().map((p) => [p.exit_reason, p.recovered, p.closed_at])).toEqual(Array(1).fill(["STOP", 1, SLOT_TIME + 31 * MINUTE - 1]));
     sound();
   });
   it("an unexplained hole in the price history needs review and blocks entries until the operator accepts it", async () => {
@@ -147,7 +162,7 @@ describe("minute loop", () => {
     expect(positions()[0].status).toBe("OPEN"); // may only be late
     market.time += 6 * MINUTE;
     await minute(db, market);
-    expect(positions().map((p) => p.status)).toEqual(Array(3).fill("NEEDS_REVIEW"));
+    expect(positions().map((p) => p.status)).toEqual(Array(1).fill("NEEDS_REVIEW"));
     expect(entryBlocks(db, market.time)).toContain("NEEDS_REVIEW");
     await command("SKIP_GAP", { id: positions()[0].id });
     expect(positions()[0]).toMatchObject({ status: "OPEN", recovered: 1 });
@@ -171,9 +186,9 @@ describe("operator", () => {
     await command("RESUME");
     market.time = SLOT_TIME + SLOT + 5_000;
     await cycle(SLOT_TIME + SLOT);
-    expect(livePositions(db)).toHaveLength(3);
+    expect(livePositions(db)).toHaveLength(1);
     await command("CLOSE_ALL");
-    expect(positions().map((p) => p.exit_reason)).toEqual(Array(3).fill("OPERATOR"));
+    expect(positions().map((p) => p.exit_reason)).toEqual(Array(1).fill("OPERATOR"));
     expect(activeBreakers(db, "A", market.time).map((b) => b.kind)).toEqual(["KILL_SWITCH"]);
     sound();
   });
@@ -181,8 +196,8 @@ describe("operator", () => {
     await cycle();
     market.fail.add("book");
     await command("CLOSE_ALL");
-    expect(one<{ result: string }>(db, "SELECT result FROM commands")!.result).toMatch(/closed 0; NOT closed: A BINANCE/);
-    expect(livePositions(db)).toHaveLength(3);
+    expect(one<{ result: string }>(db, "SELECT result FROM commands")!.result).toMatch(/closed 0; NOT closed: C BINANCE/);
+    expect(livePositions(db)).toHaveLength(1);
   });
   it("invalid config is refused and the old one stays", async () => {
     await command("SET_CONFIG", { config: { ...DEFAULT_CONFIG, leverage: 20 } });
@@ -192,5 +207,119 @@ describe("operator", () => {
   it("three starts in 15 minutes disable entries", () => {
     for (let i = 0; i < 3; i++) boot(db, market.time + i);
     expect(activeBreakers(db, "B", market.time + 5).map((b) => b.kind)).toEqual(["RESTART_LOOP"]);
+  });
+});
+
+describe("profile A: BTC trend on spot", () => {
+  const up = [...Array(120).fill(90), 100], down = [...Array(120).fill(110), 100];
+  beforeEach(() => { market.daily = up; });
+  const nextDay = (closes: number[]) => { market.time += DAY; market.daily = closes; };
+
+  it("buys BTC spot above the average, once, keeps it for weeks, and sells on the first close below", async () => {
+    await trend(db, market);
+    await trend(db, market);
+    expect(positions()).toMatchObject([{ profile: "A", key: "BINANCE:SPOT:BTCUSDT", market: "spot", status: "OPEN", setup: "BTC_TREND" }]);
+    expect(positions()[0].actual_risk / 1e8).toBeLessThanOrEqual(8);
+    expect(market.calls.filter((name) => name === "daily")).toHaveLength(1);
+    for (let i = 0; i < 3; i++) { market.time += 10 * DAY - DAY; nextDay(up); await minute(db, market); await trend(db, market); }
+    expect(positions()).toMatchObject([{ status: "OPEN" }]);
+    nextDay(down);
+    await trend(db, market);
+    expect(positions()).toMatchObject([{ status: "CLOSED", exit_reason: "SIGNAL" }]);
+    sound();
+  });
+  it("stays in cash below the average", async () => {
+    market.daily = down;
+    await trend(db, market);
+    expect(positions()).toEqual([]);
+  });
+  it("after a stop it waits for a new crossing", async () => {
+    await trend(db, market);
+    market.price = 80;
+    market.time += 2 * MINUTE;
+    await minute(db, market);
+    expect(positions()).toMatchObject([{ exit_reason: "STOP" }]);
+    market.price = 100;
+    nextDay([...up, 101]);
+    await refreshUniverse(db, market);
+    await trend(db, market);
+    expect(positions()).toHaveLength(1);
+    nextDay([...up, 101, 50]);
+    await refreshUniverse(db, market);
+    await trend(db, market);
+    nextDay([...up, 101, 50, 102]);
+    await refreshUniverse(db, market);
+    await trend(db, market);
+    expect(positions().map((p) => p.status)).toEqual(["CLOSED", "OPEN"]);
+  });
+  it("missing or stale daily data or a failed book: no trade, retried after 15 minutes", async () => {
+    for (const break_ of [() => market.fail.add("daily"), () => { market.fail.clear(); market.daily = up.slice(0, 50); }, () => { market.daily = up; market.fail.add("book"); }]) {
+      break_();
+      await trend(db, market);
+      expect(positions()).toEqual([]);
+      market.time += 15 * MINUTE;
+    }
+    market.fail.clear();
+    await trend(db, market);
+    expect(positions()).toHaveLength(1);
+  });
+  it("a kill switch blocks the entry until it is cleared, but not the exit", async () => {
+    await command("KILL");
+    await trend(db, market);
+    expect(positions()).toEqual([]);
+    await command("RESUME");
+    market.time += 15 * MINUTE;
+    await trend(db, market);
+    expect(positions()).toHaveLength(1);
+    await command("KILL");
+    nextDay(down);
+    await trend(db, market);
+    expect(positions()[0].exit_reason).toBe("SIGNAL");
+  });
+});
+
+describe("profile B: scalping", () => {
+  /** The minute that just closed breaks out by `move` on 10x volume; X is not on the scalping list. */
+  const burst = (move: number) => {
+    market.time = SLOT_TIME + 5_000;
+    market.price = 100 + move;
+    market.bars = (openTime) => {
+      const last = openTime === SLOT_TIME - MINUTE, close = last ? 100 + move : 100;
+      return { bar: { openTime, open: 100, high: Math.max(100, close), low: Math.min(100, close), close, volume: last ? 1e5 : 1e4, closeTime: openTime + MINUTE - 1 }, mark: null, funding: null };
+    };
+  };
+  it.each([[1, "spot", "LONG"], [-1, "futures", "SHORT"]] as const)("a %i move trades %s %s in profile B only", async (move, wallet, side) => {
+    burst(move);
+    await scalp(db, market);
+    await scalp(db, market);
+    expect(positions()).toMatchObject([{ profile: "B", market: wallet, side, setup: "SCALP_BREAKOUT", status: "OPEN", max_hold_ms: HOUR }]);
+    const { entry, stop, target } = positions()[0];
+    expect(Math.abs(stop / entry! - 1)).toBeCloseTo(0.003, 2);
+    expect(Math.abs(target / entry! - 1)).toBeCloseTo(0.005, 2);
+    sound();
+  });
+  it("closes after one hour when neither level is hit", async () => {
+    burst(1);
+    await scalp(db, market);
+    market.bars = (openTime) => ({ bar: { openTime, open: 101, high: 101, low: 101, close: 101, volume: 1, closeTime: openTime + MINUTE - 1 }, mark: null, funding: null });
+    market.time += 62 * MINUTE;
+    await minute(db, market);
+    expect(positions()).toMatchObject([{ status: "CLOSED", exit_reason: "TIME" }]);
+    sound();
+  });
+  it("no trade when late, blocked, on normal volume, or when the last bar is missing", async () => {
+    burst(1);
+    market.time += 40_000;
+    await scalp(db, market);
+    burst(1);
+    const bars = market.bars;
+    market.bars = (openTime) => (openTime === SLOT_TIME - MINUTE ? null : bars(openTime));
+    await scalp(db, market);
+    market.bars = (openTime) => { const item = bars(openTime)!; return { ...item, bar: { ...item.bar, volume: 1e4 } }; };
+    await scalp(db, market);
+    market.bars = bars;
+    await command("KILL");
+    await scalp(db, market);
+    expect(positions()).toEqual([]);
   });
 });

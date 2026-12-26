@@ -13,7 +13,7 @@ Status: sesuai kode per 2026-12-25; butir bertanda *belum ada* masih rencana. Ke
 VPS non-US (D-01)
 ├─ worker  : scan, keputusan, risk, paper engine  (SATU penulis DB, selain antrean commands)
 ├─ web     : next start — UI + API baca; perintah operator masuk tabel commands
-└─ data/at14.db (SQLite, WAL)  + backup harian
+└─ data/at14-abc.db (SQLite, WAL)  + backup harian
 Akses ponsel: jaringan privat (D-06)
 ```
 Vercel tidak cocok sebagai host utama: tidak selalu hidup dan tidak bisa membaca DB lokal. Scanner lama tetap di Vercel, terpisah.

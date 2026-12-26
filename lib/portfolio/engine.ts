@@ -13,7 +13,7 @@ import { balances, post, type Wallet } from "./ledger";
  * the same code; only the database handle differs. No function here talks to an exchange.
  */
 export type PositionStatus = "PENDING" | "OPEN" | "CLOSED" | "LIQUIDATED" | "CANCELLED" | "NEEDS_REVIEW";
-export type ExitReason = "STOP" | "TARGET" | "LIQUIDATION" | "TIME" | "OPERATOR";
+export type ExitReason = "STOP" | "TARGET" | "LIQUIDATION" | "TIME" | "OPERATOR" | "SIGNAL";
 
 export interface Position {
   id: number; profile: string; decision_id: number | null; key: string; market: Wallet; instrument: string; side: Side; setup: string;
@@ -223,13 +223,13 @@ export function advance(db: Db, id: number, bars: MinuteBar[], options: { barMs:
   });
 }
 
-/** Operator exit at a price observed now; also cancels a working order. */
-export function closeNow(db: Db, id: number, price: number, now: number): Position {
+/** Exit at a price observed now, by the operator or a strategy rule; also cancels a working order. */
+export function closeNow(db: Db, id: number, price: number, now: number, reason: "OPERATOR" | "SIGNAL" = "OPERATOR"): Position {
   return transaction(db, () => {
     const position = one<Position>(db, "SELECT * FROM positions WHERE id = ?", id)!;
     if (!(price > 0)) throw new Error("Invalid exit price");
-    endOrder(db, position, "CANCELLED", "operator", now);
-    if (Number(position.qty) > 0) close(db, position, price, "OPERATOR", now, false);
+    endOrder(db, position, "CANCELLED", reason.toLowerCase(), now);
+    if (Number(position.qty) > 0) close(db, position, price, reason, now, false);
     save(db, position);
     return position;
   });

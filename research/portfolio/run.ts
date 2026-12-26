@@ -35,7 +35,9 @@ interface Market { series: SymbolSeries; bars: Map<number, Candle>; funding: Map
 
 const M15 = 900_000, DAY = 86_400_000;
 const [rawDir, variant, mode, until] = process.argv.slice(2);
-const config: RiskConfig = variant === "hold72" ? { ...DEFAULT_CONFIG, maxHoldHours: 72 } : DEFAULT_CONFIG;
+/** Published results used one strategy at three risk levels; the live profiles have since become three strategies. */
+const BASE: RiskConfig = { ...DEFAULT_CONFIG, profiles: { ...DEFAULT_CONFIG.profiles, A: { riskPerTrade: 0.005, maxOpenRisk: 0.0225 } } };
+const config: RiskConfig = variant === "hold72" ? { ...BASE, maxHoldHours: 72 } : BASE;
 const costFactor = variant === "cost2x" ? 2 : 1;
 
 async function instruments(): Promise<Record<Kind, Record<string, Instrument>>> {

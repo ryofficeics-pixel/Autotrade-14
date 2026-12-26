@@ -1,6 +1,6 @@
 # Progress
 
-Per 2026-12-25.
+Per 2026-12-26. Berjalan di komputer operator (Windows, `start.bat`); VPS ditunda.
 
 | Fase | Status |
 |---|---|
@@ -17,7 +17,8 @@ Per 2026-12-25.
 `npm run worker` + `npm start`. Data live nyata, uang simulasi. Pasang di VPS: [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
 
 ## Batas yang diketahui
-- Strategi v6.1.2 kalah setelah biaya, setara entry acak. Dalam backtest akun kena halt drawdown dalam ± 2 minggu. Bulan pertama = uji mesin, bukan uji profit.
+- A/B/C kini tiga strategi (D-12). B (scalping) rugi sebesar biaya di backtest: [research/SCALPING.md](research/SCALPING.md).
+- Strategi v6.1.2 (profil C) kalah setelah biaya, setara entry acak. Dalam backtest akun kena halt drawdown dalam ± 2 minggu. Bulan pertama = uji mesin, bukan uji profit.
 - Universe nyata ± 31 spot + 35 perp, bukan 100: hanya itu yang lolos volume $5M, spread, dan depth.
 - Tanpa notifikasi (D-09): status hanya dilihat dari UI.
 - Reaksi stop ± 1 menit; harga keluar tetap memakai level stop atau gap.

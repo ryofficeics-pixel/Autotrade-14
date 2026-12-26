@@ -20,14 +20,16 @@ Deterministik. ML/LLM/UI tidak bisa melewati. Semua angka dapat dikonfigurasi (t
 | R-13 | Min R:R gross | 1.5 |
 | R-14 | Jarak stop sah | 0.5%–8% |
 
-## 2. Profil shadow
-| Profil | Risk/trade |
-|---|---|
-| A | 0.50% |
-| B (utama) | 0.75% |
-| C | 2.00% (pembanding, bukan default) |
+## 2. Profil
+Sejak 2026-12-26 tiap profil adalah strategi sendiri: [TRADING_SPEC §11](TRADING_SPEC.md).
 
-Data, sinyal, fill model sama; modal, posisi, ledger, breaker terpisah. Untuk C, R-03 = 6%.
+| Profil | Risk/trade | Nilai yang dikunci strategi |
+|---|---|---|
+| A Safe spot | 2.00% | spot saja, 1 posisi, stop maks 15%, tanpa batas waktu |
+| B Scalping | 0.75% | stop min 0.2%, R:R net min 0, maks 1 jam, cooldown stop 15 menit, cooldown rugi beruntun 1 jam |
+| C Futures | 2.00% | futures saja |
+
+Fill model sama; modal, posisi, ledger, breaker terpisah. Untuk C, R-03 = 6%.
 
 ## 3. Sizing
 ```

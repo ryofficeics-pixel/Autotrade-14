@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { STRATEGIES, type Profile } from "@/lib/decision/strategies";
 import type { Command } from "@/lib/paper/commands";
 import type { JournalRow, PaperAccount, PaperPerformance, PaperPosition, PaperState } from "@/lib/paper/snapshot";
 import type { RiskConfig } from "@/lib/risk/config";
@@ -13,8 +14,7 @@ type Paper = JsonState<PaperState>;
 /** The worker writes a heartbeat every minute. */
 const WORKER_LATE_MS = 3 * 60_000;
 
-/** docs/research/PORTFOLIO_BACKTEST.md, profile B. Change it together with SIGNAL_VERSION. */
-const NOT_VALIDATED = "Strategy not validated: in the 2023–2026 backtest it lost 0.13R per trade after costs, no better than random entries.";
+const NOT_VALIDATED = "Strategies not validated: B and C lost money in backtests after costs, A is not proven. Paper money only.";
 
 const usd = (value: number | null, signed = false) => (value === null || !Number.isFinite(value) ? NA : `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)} USDT`);
 const quantity = (value: number) => Number(value.toPrecision(8)).toString();
@@ -45,9 +45,10 @@ export function PaperOverview({ paper, now, onGo }: { paper: Paper; now: number;
           {state.accounts.map((account) => (
             <article className="card" key={account.profile} aria-label={`Profile ${account.profile}`}>
               <div className="card-head">
-                <h3>Profile {account.profile} <span className="quote">{frac(account.riskPerTrade, 2, false)} risk</span></h3>
+                <h3>{account.profile} · {STRATEGIES[account.profile as Profile].name} <span className="quote">{frac(account.riskPerTrade, 2, false)} risk</span></h3>
                 <Tag tone={problem ? "neg" : account.breakers.length || state.blocks.length ? "warn" : "pos"}>{problem ? "✕ Not running" : account.breakers.length || state.blocks.length ? "▲ Entries blocked" : "● Active"}</Tag>
               </div>
+              <p className="hint">{STRATEGIES[account.profile as Profile].rule} {STRATEGIES[account.profile as Profile].evidence}</p>
               <dl className="metrics">
                 <Metric label="Paper equity" value={usd(account.equity)} sub={`Started with ${usd(account.deposit)}`} />
                 <Metric label="Open positions" value={account.positions} sub={`Open risk ${frac(account.openRisk, 2, false)}`} />
@@ -61,7 +62,7 @@ export function PaperOverview({ paper, now, onGo }: { paper: Paper; now: number;
           ))}
         </div>
       </Section>
-      <Section title="Last decision cycle" id="paper-cycle" className="span-2">
+      <Section title="Last scanner cycle · profile C" id="paper-cycle" className="span-2">
         {!state.scan ? <p className="hint">No cycle yet. Cycles run after each 15-minute candle.</p> : (
           <>
             <dl className="metrics metrics-4">
@@ -275,6 +276,7 @@ export function OperatorView({ paper, onDone }: { paper: Paper; onDone: () => vo
         <p className="hint">Fractions: 0.0075 is 0.75%. The server rejects values outside its safety limits; leverage never exceeds 2. Capital is fixed at {config.capital.spot} spot + {config.capital.futures} futures USDT per profile.</p>
         <details className="filter-more">
           <summary>Edit settings</summary>
+          <p className="hint">Some values are fixed by a strategy and ignore edits: {Object.entries(STRATEGIES).map(([profile, item]) => `${profile}: ${Object.keys(item.fixed).map(readable).join(", ")}`).join(" · ")}.</p>
           <div className="field-row">{numbers(config).map(([path, value]) => <label className="field" key={path}>{readable(path.replaceAll(".", " "))}<input inputMode="decimal" value={edits[path] ?? String(value)} onChange={(event) => setEdits((current) => ({ ...current, [path]: event.target.value }))} /></label>)}</div>
           <button type="button" className="btn" onClick={editConfig}>Review changes</button>
         </details>

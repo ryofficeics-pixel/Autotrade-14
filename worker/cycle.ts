@@ -1,5 +1,6 @@
 import { enter } from "@/lib/decision/enter";
 import { evaluateSignal, type GateResult } from "@/lib/decision/gates";
+import { configFor } from "@/lib/decision/strategies";
 import { systemRegime } from "@/lib/decision/regime";
 import { errorMessage } from "@/lib/market/http";
 import type { Command } from "@/lib/paper/commands";
@@ -59,7 +60,7 @@ export async function minute(db: Db, market: MarketPort): Promise<void> {
     } catch (error) { unhealthy(db, market.now(), "PRICE_FAILED", `${position.key}: ${errorMessage(error)}`); }
   }
   const now = market.now();
-  for (const profile of profiles(config)) markAccount(db, profile, config, now);
+  for (const profile of profiles(config)) markAccount(db, profile, configFor(config, profile), now);
   setMeta(db, "heartbeat", String(now));
 }
 
@@ -95,11 +96,11 @@ export function todaysUniverse(db: Db, now: number): Set<string> {
   return new Set(rows.map((row) => row.key));
 }
 
-/** One decision cycle for the 15m candle that closed at `slot`. Stored under that candle, so it runs at most once. */
+/** Profile C's decision cycle for the 15m candle that closed at `slot`. Stored under that candle, so it runs at most once. */
 export async function decide(db: Db, market: MarketPort, slot: number, sleep: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<void> {
   if (one(db, "SELECT candle_close FROM scans WHERE candle_close = ?", slot)) return;
   const started = market.now();
-  const { id: configId, config } = activeConfig(db, started);
+  const active = activeConfig(db, started), configId = active.id, config = configFor(active.config, "C");
   const universe = todaysUniverse(db, started);
   if (universe.size === 0) return unhealthy(db, started, "NO_UNIVERSE", "no universe from today or yesterday");
 
@@ -122,6 +123,11 @@ export async function decide(db: Db, market: MarketPort, slot: number, sleep: (m
   transaction(db, () => {
     for (const result of scan.results) {
       const gate = evaluateSignal(result, { regime, eligible: !!result.instrument && universe.has(instrumentKey(result.instrument)), prediction: null, config });
+      if (gate.plan) {
+        const futures = result.marketType === "USDT_PERPETUAL";
+        gate.checks.push({ rule: "FUTURES_ONLY", ok: futures, observed: futures ? "futures" : "spot", limit: "profile C trades futures" });
+        gate.passed &&= futures;
+      }
       const first = gate.checks.find((item) => !item.ok)?.rule ?? "PASSED";
       outcome[first] = (outcome[first] ?? 0) + 1;
       if (!gate.plan) continue; // counted above; most instruments have no setup
@@ -156,10 +162,8 @@ export async function decide(db: Db, market: MarketPort, slot: number, sleep: (m
       const blocks = [...entryBlocks(db, at), ...(at - slot > SLOT / 3 ? ["DECISION_TOO_OLD"] : [])];
       const cursor = Math.floor(at / MINUTE) * MINUTE + (gate.plan!.type === "LIMIT" ? MINUTE : 0);
       const fee = result.costs!.feeRatePerSide;
-      for (const profile of profiles(config)) {
-        const { action } = enter(db, { profile, signalId: id, key, instrument, plan: gate.plan!, config, configId, now: at, quote: { book }, fees: { taker: fee, maker: instrument.marketType === "SPOT" ? fee : Math.min(fee, 0.0002) }, relationTo: (other) => between(key, other), btc: (other) => between(other, BTC_KEY), blocks, cursor });
-        if (action === "ENTER") logEvent(db, at, "info", "ENTRY", `${profile} ${gate.plan!.side} ${key} ${gate.plan!.type}`);
-      }
+      const { action } = enter(db, { profile: "C", signalId: id, key, instrument, plan: gate.plan!, config, configId, now: at, quote: { book }, fees: { taker: fee, maker: instrument.marketType === "SPOT" ? fee : Math.min(fee, 0.0002) }, relationTo: (other) => between(key, other), btc: (other) => between(other, BTC_KEY), blocks, cursor });
+      if (action === "ENTER") logEvent(db, at, "info", "ENTRY", `C ${gate.plan!.side} ${key} ${gate.plan!.type}`);
     } catch (error) { logEvent(db, market.now(), "warn", "QUOTE_FAILED", `${key}: ${errorMessage(error)}`); }
   }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## AT14 · 2026-12-26 · `SIGNAL_VERSION` unchanged (v6.1.2)
+Changed
+- Profiles are three strategies instead of one at three risk levels: A `trend-1.0.0`, B `scalp-1.0.0`, C scanner signals on futures only.
+- Default database is `data/at14-abc.db`; the earlier run stays in `data/at14.db`.
+
 ## AT14 · 2026-12-25 · `SIGNAL_VERSION` v6.1.2 (inputs only)
 Fixed
 - Scans no longer analyse stale or gapped candle windows (A-03, A-04); the instrument is reported as failed.

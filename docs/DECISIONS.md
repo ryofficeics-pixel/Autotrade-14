@@ -15,6 +15,7 @@
 | D-01 | Host: VPS dibeli lewat AppVerse (operator, 2026-12-25). Lihat catatan di bawah |
 | D-02 | SQLite (operator, 2026-12-25) |
 | D-04 | Scanner disalin ke AT14 (operator, 2026-12-25) |
+| D-12 | A = spot aman (BTC SMA100), B = scalping spot/futures, C = futures (operator, 2026-12-26). Hanya PAPER; B dibangun walau backtest-nya rugi. Database baru `data/at14-abc.db`, run lama tetap di `data/at14.db` |
 | D-11 | Bulan 1 tetap memakai v6.1.2 berlabel NOT VALIDATED, khusus uji mesin; riset strategi harian jalan paralel (operator, 2026-12-25) |
 
 ### Catatan D-01: VPS di AppVerse
