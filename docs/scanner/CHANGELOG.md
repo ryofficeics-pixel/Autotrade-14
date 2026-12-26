@@ -1,5 +1,9 @@
 # Changelog
 
+## AT14 · 2026-12-26 · futures source
+Fixed
+- When Binance futures drop out after the daily universe was made, the worker switches to Gate instead of silently scanning no futures.
+
 ## AT14 · 2026-12-26 · profiles G, H, I
 Added
 - G `rotation-1.0.0`, H `dip-1.0.0`, I `pair-1.0.0` (Gate contracts).

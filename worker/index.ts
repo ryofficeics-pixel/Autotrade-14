@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { errorMessage } from "@/lib/market/http";
 import { utcDay } from "@/lib/portfolio/engine";
 import { dbPath, getMeta, logEvent, openDb, setMeta, type Db } from "@/lib/store/db";
-import { boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
+import { boot, checkFutures, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
 import { liveMarket } from "./market";
 import { carry, dips, donchian, ethBtc, hold, pairs, rotation, scalp, trend } from "./strategies";
 
@@ -52,6 +52,7 @@ async function main() {
       await minute(db, liveMarket);
       setMeta(db, "lock", `${process.pid}:${Date.now()}`);
       await refreshUniverse(db, liveMarket);
+      await checkFutures(db, liveMarket);
       await scalp(db, liveMarket);
       await pairs(db, liveMarket);
       for (const strategy of [trend, donchian, carry, hold, rotation, dips, ethBtc]) await strategy(db, liveMarket);

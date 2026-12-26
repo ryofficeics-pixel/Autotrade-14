@@ -101,8 +101,8 @@ export function evaluateCarry(symbol: string, history: Array<{ day: number; sum:
 /** Entry can be months old, so request the longest history (Binance ~333 days at 8h; Gate serves about 30). */
 const HISTORY_LIMIT = 1_000;
 
-async function settlements(symbol: string, fetcher: Fetcher): Promise<{ source: "BINANCE" | "GATE"; list: Array<{ time: number; rate: number }> }> {
-  try {
+async function settlements(symbol: string, fetcher: Fetcher, gateOnly: boolean): Promise<{ source: "BINANCE" | "GATE"; list: Array<{ time: number; rate: number }> }> {
+  if (!gateOnly) try {
     const payload = await fetchJson(`https://fapi.binance.com/fapi/v1/fundingRate?symbol=${symbol}&limit=${HISTORY_LIMIT}`, { source: "Binance funding", timeoutMs: 5_000, retries: 0, fetcher });
     if (Array.isArray(payload) && payload.length > 0) return { source: "BINANCE", list: payload.map((row: { fundingTime?: unknown; fundingRate?: unknown }) => ({ time: Number(row.fundingTime), rate: Number(row.fundingRate) })) };
   } catch { /* Binance unreachable or symbol missing: fall back to Gate, labelled. */ }
@@ -111,13 +111,13 @@ async function settlements(symbol: string, fetcher: Fetcher): Promise<{ source: 
   return { source: "GATE", list: payload.map((row: { t?: unknown; r?: unknown }) => ({ time: Number(row.t) * 1000, rate: Number(row.r) })) };
 }
 
-export async function getCarrySignal(fetcher: Fetcher = fetch, now = Date.now()): Promise<CarrySignal> {
+export async function getCarrySignal(fetcher: Fetcher = fetch, now = Date.now(), gateOnly = false): Promise<CarrySignal> {
   const rows: CarryRow[] = [];
   // Bounded concurrency: 5 at a time.
   for (let i = 0; i < CARRY_UNIVERSE.length; i += 5) {
     rows.push(...await Promise.all(CARRY_UNIVERSE.slice(i, i + 5).map(async (symbol): Promise<CarryRow> => {
       try {
-        const { source, list } = await settlements(symbol, fetcher);
+        const { source, list } = await settlements(symbol, fetcher, gateOnly);
         // The oldest day is usually cut by the request limit: a partial sum is not a day.
         return evaluateCarry(symbol, dailyFunding(list, now).slice(1), now, source);
       } catch (error) {

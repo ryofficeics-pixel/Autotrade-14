@@ -9,7 +9,7 @@ import type { ScanResponseBody } from "@/lib/scan/run-scan";
 import { buildCostModel } from "@/lib/signals/costs";
 import { all, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
-import { DAY, boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
+import { DAY, boot, checkFutures, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
 import type { MarketPort } from "@/worker/market";
 import type { CarryRow, CarrySignal } from "@/lib/strategies/carry-live";
 import type { DailyBar } from "@/lib/strategies/extreme";
@@ -39,7 +39,8 @@ class FakeMarket implements MarketPort {
   call(name: string) { this.calls.push(name); if (this.fail.has(name)) throw new Error(`${name} down`); }
   now = () => this.time;
   async serverTime() { this.call("time"); return this.time + this.skew; }
-  async universe(market: "spot" | "futures") { this.call("universe"); return [X, named(X, "BTC")].map((item, i) => ({ instrument: market === "spot" ? item : { ...item, marketType: "USDT_PERPETUAL" as const, settleAsset: "USDT" }, rank: i + 1, quoteVolume: 1e7, spreadBps: 1, depth: 1e6, reason: null })); }
+  async binanceFutures() { this.call("fapi"); }
+  async universe(market: "spot" | "futures", _: number, provider?: string) { this.call("universe"); if (provider === "gate") return [PERP, named(PERP, "BTC")].map((item, i) => ({ instrument: { ...item, exchange: "GATE" as const }, rank: i + 1, quoteVolume: 1e7, spreadBps: 1, depth: 1e6, reason: null })); return [X, named(X, "BTC")].map((item, i) => ({ instrument: market === "spot" ? item : { ...item, marketType: "USDT_PERPETUAL" as const, settleAsset: "USDT" }, rank: i + 1, quoteVolume: 1e7, spreadBps: 1, depth: 1e6, reason: null })); }
   async scan(_: ReadonlySet<string>, onCandles?: Parameters<MarketPort["scan"]>[1]) {
     this.call("scan");
     onCandles?.("BINANCE:USDT_PERPETUAL:XUSDT", { m15: [{ openTime: SLOT_TIME - SLOT, open: 100, high: 100, low: 100, close: 100, volume: 1, closeTime: SLOT_TIME - 1 }] }, null);
@@ -512,5 +513,33 @@ describe("profiles G, H and I", () => {
     await next(1, 125, ethBtc);
     expect(positions()).toHaveLength(2);
     sound();
+  });
+});
+
+describe("Binance futures become unreachable", () => {
+  const futures = () => [...todaysUniverse(db, market.time)].filter((key) => key.includes("PERPETUAL")).sort();
+  it("three failures in a row switch today's and next days' futures to Gate; a shorter outage does not", async () => {
+    market.fail.add("fapi");
+    await checkFutures(db, market); await checkFutures(db, market);
+    market.fail.clear();
+    await checkFutures(db, market);
+    market.fail.add("fapi");
+    await checkFutures(db, market); await checkFutures(db, market);
+    expect(futures()).toEqual(["BINANCE:USDT_PERPETUAL:BTCUSDT", "BINANCE:USDT_PERPETUAL:XUSDT"]);
+    await checkFutures(db, market);
+    expect(futures()).toEqual(["GATE:USDT_PERPETUAL:BTCUSDT", "GATE:USDT_PERPETUAL:XUSDT"]);
+    expect(todaysUniverse(db, market.time).size).toBe(4);
+    market.time += DAY;
+    await refreshUniverse(db, market);
+    expect(futures().every((key) => key.startsWith("GATE:"))).toBe(true);
+    market.time += 7 * DAY;
+    await refreshUniverse(db, market);
+    expect(futures().every((key) => key.startsWith("BINANCE:"))).toBe(true);
+  });
+  it("keeps the old list when Gate fails too", async () => {
+    market.fail.add("fapi"); market.fail.add("universe");
+    for (let i = 0; i < 3; i++) await checkFutures(db, market);
+    expect(futures()).toHaveLength(2);
+    expect(one(db, "SELECT code FROM events ORDER BY id DESC LIMIT 1")).toEqual({ code: "FUTURES_SOURCE_FAILED" });
   });
 });

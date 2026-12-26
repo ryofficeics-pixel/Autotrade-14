@@ -160,7 +160,7 @@ function enterPair(db: Db, first: Idea, second: Idea, tolerance: number, now: nu
 
 /** Profile E: spot long and futures short of the same coin, opened together or not at all. */
 export const carry = (db: Db, market: MarketPort) => daily(db, market, "CARRY", async (now, today) => {
-  const { rows } = await market.carry(), notes: string[] = [];
+  const { rows } = await market.carry(eligible(db, now).some((item) => item.instrument.exchange === "GATE")), notes: string[] = [];
   const held = new Map<string, Position[]>();
   for (const position of livePositions(db, "E")) { const symbol = symbolOf(position); held.set(symbol, [...held.get(symbol) ?? [], position]); }
   for (const [symbol, legs] of held) {
@@ -269,14 +269,17 @@ export async function scalp(db: Db, market: MarketPort): Promise<void> {
     const id = `${wallet}:${instrument.symbol}`;
     return names.has(instrument.symbol) && !taken.has(id) && !!taken.add(id);
   });
+  const failed: string[] = [];
   const found = await Promise.all(watch.map(async (item) => {
     try {
       const bars = (await market.minuteBars(item.instrument, close - (SCALP_WINDOW + 1) * MINUTE)).map(({ bar }) => bar);
       // A missing or late last bar is no signal; the next minute looks again.
       const side = bars.at(-1)?.closeTime === close - 1 ? breakout(bars) : null;
       return side === (item.market === "spot" ? "LONG" : "SHORT") ? { ...item, side, price: bars.at(-1)!.close } : null;
-    } catch (error) { logEvent(db, market.now(), "warn", "SCALP_DATA_FAILED", `${item.key}: ${errorMessage(error)}`); return null; }
+    } catch (error) { failed.push(`${item.key}: ${errorMessage(error)}`); return null; }
   }));
+  // One line per minute, so a lost source does not push everything else out of the event list.
+  if (failed.length) logEvent(db, market.now(), "warn", "SCALP_DATA_FAILED", `${failed.length} of ${watch.length}, first ${failed[0]}`);
   for (const item of found) {
     if (!item) continue;
     try {

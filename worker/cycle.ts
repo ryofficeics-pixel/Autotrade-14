@@ -11,7 +11,7 @@ import { relation, type Relation } from "@/lib/risk/correlation";
 import type { RiskConfig } from "@/lib/risk/config";
 import type { ScanResult } from "@/lib/scoring";
 import { activeConfig, saveConfig } from "@/lib/store/config";
-import { all, logEvent, one, run, setMeta, transaction, type Db } from "@/lib/store/db";
+import { all, getMeta, logEvent, one, run, setMeta, transaction, type Db } from "@/lib/store/db";
 import type { UniverseRow } from "@/lib/universe/select";
 import type { MarketPort } from "./market";
 
@@ -79,12 +79,43 @@ export async function refreshUniverse(db: Db, market: MarketPort): Promise<void>
   for (const [name, notional] of [["spot", config.capital.spot * config.maxWalletShare], ["futures", config.capital.futures * config.maxWalletShare * config.leverage]] as const) {
     if (one(db, "SELECT key FROM universe WHERE day = ? AND market = ? LIMIT 1", day, name)) continue;
     try {
-      const rows = await market.universe(name, notional);
+      const rows = await market.universe(name, notional, onGate(db, market.now()) ? "gate" : "auto");
       if (!rows.some((row) => row.rank !== null)) throw new Error("no eligible instrument");
       transaction(db, () => rows.forEach((row) => insertUniverse(db, day, name, row)));
       logEvent(db, market.now(), "info", "UNIVERSE", `${name}: ${rows.filter((row) => row.rank !== null).length} of ${rows.length} eligible`);
     } catch (error) { logEvent(db, market.now(), "error", "UNIVERSE_FAILED", `${name}: ${errorMessage(error)}`); }
   }
+}
+
+const GATE_UNTIL = "futures_gate_until", GATE_FOR = 7 * DAY, FAILURES = 3;
+const onGate = (db: Db, now: number) => now < Number(getMeta(db, GATE_UNTIL) ?? 0);
+
+/**
+ * Every minute while today's futures come from Binance. After three failures in a row they are replaced by Gate's, for a week:
+ * otherwise every futures strategy would miss its data until tomorrow. Open positions stay on their own exchange.
+ */
+export async function checkFutures(db: Db, market: MarketPort): Promise<void> {
+  const latest = one<{ day: string }>(db, "SELECT MAX(day) AS day FROM universe WHERE market = 'futures' AND key LIKE 'BINANCE:%' AND day = (SELECT MAX(day) FROM universe WHERE market = 'futures')");
+  if (!latest?.day) return;
+  let reason: string;
+  try { await market.binanceFutures(); setMeta(db, "futures_failures", "0"); return; }
+  catch (error) { reason = errorMessage(error); }
+  const failures = Number(getMeta(db, "futures_failures") ?? 0) + 1;
+  setMeta(db, "futures_failures", String(failures % FAILURES));
+  if (failures < FAILURES) return;
+  try {
+    const { config } = activeConfig(db, market.now());
+    const rows = await market.universe("futures", config.capital.futures * config.maxWalletShare * config.leverage, "gate");
+    const eligible = rows.filter((row) => row.rank !== null).length;
+    if (eligible === 0) throw new Error("no eligible instrument on Gate");
+    const now = market.now(), day = utcDay(now);
+    transaction(db, () => {
+      run(db, "DELETE FROM universe WHERE market = 'futures' AND day = ?", day);
+      rows.forEach((row) => insertUniverse(db, day, "futures", row));
+      setMeta(db, GATE_UNTIL, String(now + GATE_FOR));
+    });
+    logEvent(db, now, "warn", "FUTURES_SOURCE", `Binance futures unreachable (${reason}); using Gate for 7 days, ${eligible} eligible`);
+  } catch (error) { logEvent(db, market.now(), "error", "FUTURES_SOURCE_FAILED", `Binance: ${reason}; Gate: ${errorMessage(error)}`); }
 }
 
 const insertUniverse = (db: Db, day: string, market: string, row: UniverseRow) =>

@@ -98,7 +98,9 @@ export async function fetchJson(
       if (error instanceof MarketDataError) throw error;
       const aborted = controller.signal.aborted;
       if (attempt === retries) {
-        const reason = aborted ? `timed out after ${timeoutMs}ms` : error instanceof Error ? error.message : "request failed";
+        // Node says only "fetch failed"; the cause tells a blocked name (ENOTFOUND) from a cut connection (ECONNRESET).
+        const code = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
+        const reason = aborted ? `timed out after ${timeoutMs}ms` : error instanceof Error ? `${error.message}${typeof code === "string" ? ` (${code})` : ""}` : "request failed";
         throw new MarketDataError(`${source} request failed: ${reason}`, source, aborted ? "timeout" : "network");
       }
       const delay = retryDelay(null, attempt);

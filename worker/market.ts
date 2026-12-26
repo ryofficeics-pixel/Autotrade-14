@@ -18,12 +18,14 @@ type ScanDeps = NonNullable<Parameters<typeof runScan>[1]>;
 export interface MarketPort {
   now(): number;
   serverTime(): Promise<number>;
-  universe(market: "spot" | "futures", maxNotional: number): Promise<UniverseRow[]>;
+  universe(market: "spot" | "futures", maxNotional: number, provider?: "auto" | "gate"): Promise<UniverseRow[]>;
+  /** Throws when Binance futures cannot be reached. */
+  binanceFutures(): Promise<unknown>;
   scan(universe: ReadonlySet<string>, onCandles: ScanDeps["onCandles"]): Promise<ScanResponseBody>;
   btcHourly(): Promise<Candle[]>;
   /** The last `days` finished daily spot candles. */
   daily(symbol: string, days: number): Promise<DailyBar[]>;
-  carry(): Promise<CarrySignal>;
+  carry(gateOnly: boolean): Promise<CarrySignal>;
   /** Gate contract whatever the main futures source is: its small BTC and ETH contracts fit a small account. */
   gatePerp(symbol: string): Promise<Instrument>;
   hourly(instrument: Instrument): Promise<Candle[]>;
@@ -42,9 +44,12 @@ export const liveMarket: MarketPort = {
     if (typeof payload?.serverTime !== "number") throw new MarketDataError("server time was malformed", "Binance time", "malformed");
     return payload.serverTime;
   },
-  universe: (market, maxNotional) => loadUniverse(market, { maxNotional }),
+  universe: (market, maxNotional, provider) => loadUniverse(market, { maxNotional, provider }),
+  binanceFutures: () => fetchJson("https://fapi.binance.com/fapi/v1/time", { source: "Binance futures", timeoutMs: 5_000, retries: 1 }),
   async scan(universe, onCandles) {
-    const { status, body } = await runScan({ market: "combined", limit: 100, futuresProvider: "auto" }, { universe, onCandles, holdings: [] });
+    // The scan must read the exchange the universe came from, or none of its futures match.
+    const futuresProvider = [...universe].some((key) => key.startsWith("GATE:")) ? "gate" : "auto";
+    const { status, body } = await runScan({ market: "combined", limit: 100, futuresProvider }, { universe, onCandles, holdings: [] });
     if (status !== 200) throw new MarketDataError(String((body as { error?: string }).error ?? "scan failed"), "Scan");
     return body as ScanResponseBody;
   },
@@ -53,7 +58,7 @@ export const liveMarket: MarketPort = {
     const today = Math.floor(Date.now() / DAY) * DAY;
     return (await getSpotHistoricalKlines(symbol, "1d", today - days * DAY, today - 1)).map((bar) => ({ ...bar, quoteVolume: bar.quoteVolume ?? 0 }));
   },
-  carry: () => getCarrySignal(),
+  carry: (gateOnly) => getCarrySignal(fetch, Date.now(), gateOnly),
   async gatePerp(symbol) {
     const { universe, attempts } = await loadFuturesUniverse("gate");
     const ticker = universe?.tickers.find((item) => item.instrument.symbol === symbol && item.instrument.exchange === "GATE");

@@ -15,6 +15,7 @@
 | D-01 | Host: VPS dibeli lewat AppVerse (operator, 2026-12-25). Lihat catatan di bawah |
 | D-02 | SQLite (operator, 2026-12-25) |
 | D-04 | Scanner disalin ke AT14 (operator, 2026-12-25) |
+| D-15 | Bila Binance futures gagal 3 menit berturut-turut, daftar futures diganti Gate selama 7 hari. Alasan: di komputer operator (2026-12-26) koneksi putus setelah daftar harian dibuat; semua strategi futures diam tanpa peringatan. Posisi terbuka tetap di exchange asalnya |
 | D-14 | Tambah G = rotasi koin terkuat, H = beli saat turun, I = pasangan ETH/BTC (operator meminta sembilan strategi berbeda, 2026-12-26). H dan I rugi di backtest dan tidak layak dipilih. Syarat memilih satu ditulis sebelum ada hasil paper: [THREE_MORE](research/THREE_MORE.md) |
 | D-13 | Tambah D = Donchian 20 hari, E = funding carry, F = tahan BTC (operator, 2026-12-26). D/E boleh memakai `maxClusterRisk` 5% karena beberapa posisi searah adalah aturannya; F tanpa stop karena pembanding. Batas harian 3% dan drawdown 10% tetap. Enam strategi menaikkan peluang satu tampak untung karena kebetulan: pemenang satu bulan bukan bukti |
 | D-12 | A = spot aman (BTC SMA100), B = scalping spot/futures, C = futures (operator, 2026-12-26). Hanya PAPER; B dibangun walau backtest-nya rugi. Database baru `data/at14-abc.db`, run lama tetap di `data/at14.db` |
