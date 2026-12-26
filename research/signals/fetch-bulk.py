@@ -69,4 +69,5 @@ def main():
                 print(f"{kind} {symbol}: {len(m15)} bars, {len(rates)} fundings, missing {missing or 'none'}", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()
