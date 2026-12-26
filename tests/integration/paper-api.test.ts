@@ -46,7 +46,7 @@ describe("paper API", () => {
   });
   it("performance and journal, CSV quoted", async () => {
     const result = await (await performanceRoute.GET()).json() as PaperPerformance;
-    expect(result.profiles.map((p) => [p.profile, p.trades, p.profitFactor])).toEqual([["A", 0, null], ["B", 1, null], ["C", 0, null], ["D", 0, null], ["E", 0, null], ["F", 0, null]]);
+    expect(result.profiles.map((p) => [p.profile, p.trades, p.profitFactor])).toEqual([["A", 0, null], ["B", 1, null], ["C", 0, null], ["D", 0, null], ["E", 0, null], ["F", 0, null], ["G", 0, null], ["H", 0, null], ["I", 0, null]]);
     expect((await (await journalRoute.GET(new Request("http://x/"))).json()).rows).toMatchObject([{ action: "NO_TRADE", failed: ["REGIME"], profile: null }]);
     const csv = await (await journalRoute.GET(new Request("http://x/?format=csv"))).text();
     expect(csv.split("\r\n")[1]).toContain('LONG,"A,""B""",v,,NO_TRADE,REGIME');

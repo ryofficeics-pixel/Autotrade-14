@@ -24,3 +24,21 @@ Pemenang dari sembilan hampir pasti sebagian kebetulan. Calon baru dianggap laya
 4. Drawdown < 10%, tidak pernah kena breaker drawdown.
 5. Hasil paper sejalan dengan backtest-nya. B dan C rugi di backtest, jadi untung di paper saja tidak cukup.
 6. Setelah dipilih, **30 hari lagi** berjalan tanpa perubahan dan tetap untung. Data sebelum pemilihan tidak dihitung.
+
+## Hasil (2026-12-26)
+Implementasi kedua (Python, terpisah) memberi angka yang sama untuk ketiganya di periode kedua.
+
+| | 2019-01 → 2025-03-19 | **2025-03-20 → 2026-12-24** | 2× biaya, periode kedua |
+|---|---|---|---|
+| G · Rotasi | +353%, drawdown 36%, 280 trade | **+4,9%**, Sharpe 0,24, drawdown 30,8%, PF 1,08, 66 trade | +1,9% |
+| H · Beli saat turun | −55%, 471 trade | **−21,3%**, PF 0,74, 117 trade | −25,8% |
+| I · Pasangan ETH/BTC | −16%, 66 trade | **−7,5%**, PF 0,57, 18 trade | −8,7% |
+
+- G: laba 2019–2025 sebagian besar dari gelembung 2020–2021 (satu trade DOGE = 489 dari 1.414 USDT). Di periode kedua satu trade ZEC (48 USDT) lebih besar dari seluruh laba. Drawdown jauh di atas batas akun 10%.
+- H menang lebih dari separuh trade tetapi rugi total: ruginya lebih besar dari untungnya. Rugi di kedua periode.
+- I rugi di kedua periode, juga sebelum stress biaya.
+- **H dan I tidak layak dipilih**; dibangun sebagai pembanding karena operator meminta sembilan strategi. Aturannya tidak diganti setelah hasil terlihat.
+- Drawdown backtest tidak dibatasi breaker; akun paper berhenti entry di 10%.
+- I memakai kontrak Gate di paper: order minimum BTC di Binance terlalu besar untuk kaki ± 59 USDT. Biaya taker Gate 0,075% (backtest 0,05% + slippage), dan pembulatan kontrak membuat kaki bisa berbeda sampai 12%.
+
+Ulangi: `npx tsx research/strategies/three-more.ts all.json`

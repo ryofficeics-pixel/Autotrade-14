@@ -13,7 +13,7 @@ import { DAY, boot, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, 
 import type { MarketPort } from "@/worker/market";
 import type { CarryRow, CarrySignal } from "@/lib/strategies/carry-live";
 import type { DailyBar } from "@/lib/strategies/extreme";
-import { carry, donchian, hold, pairs, scalp, trend } from "@/worker/strategies";
+import { carry, dips, donchian, ethBtc, hold, pairs, rotation, scalp, trend } from "@/worker/strategies";
 
 const HOUR = 3_600_000;
 const SLOT_TIME = Date.UTC(2026, 0, 5, 12, 0);
@@ -47,10 +47,13 @@ class FakeMarket implements MarketPort {
     return { results: [result], deepScanCount: 1, failedScanCount: 0, failures: [], sourceHealth: {}, futuresProvider: null, btcRegime: { aboveSma100: true, close: 1, sma100: 1, asOf: 0 }, breadth: { sample: { pctAboveEma50: 60 } } } as unknown as ScanResponseBody;
   }
   async carry() { this.call("carry"); return { rows: this.funding.map((row) => ({ ok: true, source: "BINANCE", on: true, stateKnown: true, lastDay: new Date(this.time - DAY).toISOString().slice(0, 10), lastDayFunding: 0.001, ...row })) } as unknown as CarrySignal; }
-  async daily(): Promise<DailyBar[]> {
+  async gatePerp(symbol: string) { this.call("gatePerp"); return { ...named(PERP, symbol.replace("USDT", "")), exchange: "GATE" as const, minNotional: null }; }
+  bySymbol: Record<string, number[]> = {};
+  async daily(symbol: string, days: number): Promise<DailyBar[]> {
     this.call("daily");
     const today = Math.floor(this.time / DAY) * DAY;
-    return this.closes.map((close, i) => ({ openTime: today - (this.closes.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1e7 }));
+    const closes = (this.bySymbol[symbol] ?? this.closes).slice(-days);
+    return closes.map((close, i) => ({ openTime: today - (closes.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1e7 }));
   }
   async btcHourly() { this.call("btc"); return wave(7); }
   async hourly() { this.call("hourly"); return wave(5, 721); }
@@ -67,7 +70,7 @@ let db: Db, market: FakeMarket;
 const sleep = async (ms: number) => { market.time += ms; };
 const cycle = (slot = SLOT_TIME) => decide(db, market, slot, sleep);
 const positions = () => all<Position>(db, "SELECT * FROM positions ORDER BY id");
-const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F"]) expect(invariantProblems(db, profile)).toEqual([]); };
+const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) expect(invariantProblems(db, profile)).toEqual([]); };
 const command = (name: string, params = {}) => { run(db, "INSERT INTO commands (command, params, note, created_at) VALUES (?, ?, '', ?)", name, JSON.stringify(params), market.time); return runCommands(db, market); };
 
 beforeEach(async () => { db = openDb(":memory:"); market = new FakeMarket(); boot(db, market.time - HOUR); await refreshUniverse(db, market); });
@@ -450,5 +453,64 @@ it("a database from before D, E and F keeps its accounts and settings and gains 
   const stored = all<{ json: string }>(old, "SELECT json FROM config_versions ORDER BY id").map((row) => JSON.parse(row.json));
   expect(stored).toHaveLength(2);
   expect(stored[1]).toMatchObject({ dailyLoss: 0.02, profiles: { B: { riskPerTrade: 0.005 }, D: DEFAULT_CONFIG.profiles.D } });
-  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(6);
+  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(9);
+});
+
+describe("profiles G, H and I", () => {
+  const wiggle = (length: number, level: number) => Array.from({ length }, (_, i) => level + (i % 2));
+  const next = async (count: number, price: number, run_: typeof rotation) => { market.time += count * DAY; market.price = price; await refreshUniverse(db, market); await run_(db, market); };
+
+  it("G buys risers once a week and drops what falls out on the next Monday", async () => {
+    market.bySymbol = { XUSDT: [...wiggle(379, 95), 120], BTCUSDT: [...wiggle(379, 95), 90] };
+    await rotation(db, market); // Monday 2026-01-05
+    expect(positions().map((p) => [p.profile, p.key, p.status])).toEqual([["G", "BINANCE:SPOT:XUSDT", "OPEN"]]);
+    market.bySymbol = { XUSDT: [...wiggle(379, 95), 90], BTCUSDT: [...wiggle(379, 95), 120] };
+    await next(3, 100, rotation);
+    expect(livePositions(db).map((p) => p.key)).toEqual(["BINANCE:SPOT:XUSDT"]);
+    await next(4, 100, rotation);
+    expect(positions().map((p) => [p.key, p.exit_reason])).toEqual([["BINANCE:SPOT:XUSDT", "SIGNAL"], ["BINANCE:SPOT:BTCUSDT", null]]);
+    sound();
+  });
+  it("H buys a dip above the 200-day average, not below it, and sells the recovery", async () => {
+    const rising = Array.from({ length: 378 }, (_, i) => 60 + i * 0.12 + (i % 2));
+    market.bySymbol = { XUSDT: [...rising, 102, 100], BTCUSDT: [...wiggle(377, 150), 110, 105, 100] };
+    await dips(db, market);
+    expect(positions().map((p) => [p.profile, p.key, p.max_hold_ms])).toEqual([["H", "BINANCE:SPOT:XUSDT", 10 * DAY]]);
+    expect(positions()[0].stop).toBeCloseTo(90, 0);
+    market.bySymbol.XUSDT = [...rising, 102, 100, 108];
+    await next(1, 108, dips);
+    expect(positions()[0].exit_reason).toBe("SIGNAL");
+    sound();
+  });
+  it("I trades both legs on Gate, holds, closes them together and does not repeat a used signal", async () => {
+    const btc = wiggle(380, 1000), eth = (last: number[]) => [...wiggle(380 - last.length, 100), ...last];
+    market.bySymbol = { BTCUSDT: btc, ETHUSDT: eth([110]) };
+    await ethBtc(db, market);
+    expect(positions().map((p) => [p.key, p.side, p.leverage])).toEqual([["GATE:USDT_PERPETUAL:ETHUSDT", "SHORT", 1], ["GATE:USDT_PERPETUAL:BTCUSDT", "LONG", 1]]);
+    market.bySymbol.ETHUSDT = eth([110, 111]);
+    await next(1, 100, ethBtc);
+    expect(livePositions(db)).toHaveLength(2);
+    market.bySymbol.ETHUSDT = eth([110, 111, 100]);
+    await next(1, 100, ethBtc);
+    expect(positions().map((p) => p.exit_reason)).toEqual(["SIGNAL", "SIGNAL"]);
+    sound();
+  });
+  it("I closes the other leg after a stop and waits for a new signal; missing data trades nothing", async () => {
+    market.bySymbol = { BTCUSDT: wiggle(380, 1000), ETHUSDT: [...wiggle(379, 100), 110] };
+    market.fail.add("gatePerp");
+    await ethBtc(db, market);
+    expect(positions()).toEqual([]);
+    market.fail.clear();
+    market.time += 15 * MINUTE;
+    await ethBtc(db, market);
+    market.price = 125;
+    market.time += 2 * MINUTE;
+    await minute(db, market);
+    await pairs(db, market);
+    expect(positions().map((p) => p.exit_reason)).toEqual(["STOP", "SIGNAL"]);
+    market.bySymbol.ETHUSDT = [...wiggle(379, 100), 110, 112];
+    await next(1, 125, ethBtc);
+    expect(positions()).toHaveLength(2);
+    sound();
+  });
 });

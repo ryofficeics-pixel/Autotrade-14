@@ -123,3 +123,16 @@ Sebelumnya A/B/C = satu strategi dengan tiga tingkat risiko. Sekarang tiga strat
 - D: satu koin tanpa data membatalkan entry hari itu, karena urutan lima terbesar bisa berubah.
 - E: kedua kaki dibuka dalam satu transaksi atau tidak sama sekali. Funding harus dari exchange yang sama dengan kontraknya. Funding tidak diketahui: posisi dibiarkan.
 - F adalah pembanding: dikecualikan dari batas risiko 3% per trade (D-13).
+
+### Profil G, H, I (operator, 2026-12-26)
+Aturan lengkap, hasil, dan syarat memilih satu strategi: [THREE_MORE](research/THREE_MORE.md).
+
+| | G · Strongest coins | H · Buy the dip | I · ETH/BTC pair |
+|---|---|---|---|
+| Pasar | spot, 2 dari 10 terbesar | spot, maks 2 dari 10 terbesar | futures Gate, 2 kaki, leverage 1 |
+| Dicek | tiap minggu (Senin 00:05 UTC, dikejar bila terlewat) | harian | harian |
+| Risiko | 3% per posisi | 2% per posisi | 3% per kaki |
+| Versi sinyal | `rotation-1.0.0` | `dip-1.0.0` | `pair-1.0.0` |
+| Bukti | belum terbukti (+4,9%, drawdown 31%) | **rugi** (−21%) | **rugi** (−8%) |
+
+- I hanya masuk pada sinyal berumur ≤ 2 hari dan sekali per sinyal; kaki yang tersisa setelah stop ditutup dalam 1 menit.

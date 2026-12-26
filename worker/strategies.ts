@@ -3,7 +3,7 @@ import { configFor, type Profile } from "@/lib/decision/strategies";
 import type { Side } from "@/lib/execution/fill";
 import type { Book } from "@/lib/market/book";
 import { errorMessage } from "@/lib/market/http";
-import type { Instrument } from "@/lib/market/types";
+import { instrumentKey, type Instrument } from "@/lib/market/types";
 import { closeNow, livePositions, utcDay, type Position } from "@/lib/portfolio/engine";
 import { activeBreakers, entryBlocks } from "@/lib/portfolio/monitor";
 import type { Check } from "@/lib/risk/evaluate";
@@ -11,6 +11,7 @@ import { buildCostModel } from "@/lib/signals/costs";
 import { activeConfig } from "@/lib/store/config";
 import { all, getMeta, logEvent, one, run, setMeta, transaction, type Db } from "@/lib/store/db";
 import { CARRY_VERSION } from "@/lib/strategies/carry-live";
+import { dip, DIP_SLOTS, DIP_STOP, DIP_VERSION, PAIR_STOP, PAIR_VERSION, pairState, recovered, ROTATION_STOP, ROTATION_VERSION, RULE_ASSETS, RULE_HISTORY, strongest } from "@/lib/strategies/daily-rules";
 import { DONCHIAN_ASSETS, DONCHIAN_DAYS, DONCHIAN_HISTORY, DONCHIAN_VERSION, donchianEntry, donchianExit, donchianVolume } from "@/lib/strategies/donchian";
 import type { DailyBar } from "@/lib/strategies/extreme";
 import { computeTrendState } from "@/lib/strategies/extreme-live";
@@ -25,13 +26,15 @@ const TREND_STOP = 0.12;
 const DAILY_RETRY = 15 * MINUTE, SETTLED = 5 * MINUTE;
 /** Two coins, four legs of about 45 USDT: with this stop the legs' risk, counted as if unhedged, stays under the 10% open-risk ceiling. */
 const CARRY_PAIRS = 2, CARRY_STOP = 0.2;
+const PAIR_LATE = 2;
 const BTC_KEY = "BINANCE:SPOT:BTCUSDT";
 const MAX_SIGNAL_AGE = 30_000;
 /** Gate's base taker rate, as its contract list reports it; the stored universe does not carry the fee. */
 const GATE_TAKER = 0.00075;
 
 /** Today's (or yesterday's) eligible instruments, best rank first. */
-function eligible(db: Db, now: number): Array<{ key: string; market: string; instrument: Instrument }> {
+interface Listed { key: string; market: string; instrument: Instrument }
+function eligible(db: Db, now: number): Listed[] {
   return all<{ key: string; market: string; instrument: string }>(db, `SELECT u.key, u.market, u.instrument FROM universe u JOIN (SELECT market, MAX(day) AS day FROM universe WHERE day >= ? GROUP BY market) latest
     ON u.market = latest.market AND u.day = latest.day WHERE u.rank IS NOT NULL ORDER BY u.rank`, utcDay(now - DAY)).map((row) => ({ ...row, instrument: JSON.parse(row.instrument) as Instrument }));
 }
@@ -94,50 +97,72 @@ export const trend = (db: Db, market: MarketPort) => daily(db, market, "TREND", 
   return `long, ${action}: ${text}`;
 });
 
+/** The unbroken run of finished daily candles that ends yesterday. */
+async function days(market: MarketPort, symbol: string, count: number, today: number): Promise<DailyBar[]> {
+  const bars = await market.daily(symbol, count);
+  if (bars.at(-1)?.openTime !== today - DAY) throw new Error(`${symbol}: yesterday's daily candle is missing`);
+  let start = bars.length - 1;
+  while (start > 0 && bars[start].openTime - bars[start - 1].openTime === DAY) start--;
+  return bars.slice(start);
+}
+const closes = async (market: MarketPort, symbol: string, count: number, today: number) => (await days(market, symbol, count, today)).map((bar) => bar.close);
+const symbolOf = (position: Position) => (JSON.parse(position.instrument) as Instrument).symbol;
+
+/** The most traded of `items` by 30-day median volume, with a year of closes. One coin without data could change the order, so any failure ends the attempt. */
+async function largest(market: MarketPort, items: Listed[], count: number, today: number) {
+  const ranked: Array<{ item: Listed; symbol: string; closes: number[]; volume: number }> = [];
+  for (let i = 0; i < items.length; i += 5) {
+    ranked.push(...(await Promise.all(items.slice(i, i + 5).map(async (item) => {
+      const { symbol } = item.instrument, bars = await days(market, symbol, DONCHIAN_HISTORY, today), prices = bars.map((bar) => bar.close);
+      const volume = donchianVolume(symbol, prices, bars.map((bar) => bar.quoteVolume));
+      return volume === null ? [] : [{ item, symbol, closes: prices, volume }];
+    }))).flat());
+  }
+  return ranked.sort((a, b) => b.volume - a.volume).slice(0, count);
+}
+
 /** Profile D: 20-day closing highs and lows of the most traded coins, on futures. The signal comes from spot closes, as in the backtest. */
 export const donchian = (db: Db, market: MarketPort) => daily(db, market, "DONCHIAN", async (now, today) => {
-  const closesOf = (symbol: string, bars: DailyBar[]) => {
-    if (bars.at(-1)?.openTime !== today - DAY) throw new Error(`${symbol}: yesterday's daily candle is missing`);
-    let start = bars.length - 1;
-    while (start > 0 && bars[start].openTime - bars[start - 1].openTime === DAY) start--;
-    return bars.slice(start);
-  };
   const notes: string[] = [];
   for (const position of livePositions(db, "D")) {
-    const { symbol } = JSON.parse(position.instrument) as Instrument;
+    const symbol = symbolOf(position);
     // Entered on the day after its signal close.
     const held = Math.floor(now / DAY) - Math.floor(position.created_at / DAY);
-    const bars = closesOf(symbol, await market.daily(symbol, DONCHIAN_DAYS + held));
-    if (donchianExit(bars.map((bar) => bar.close), position.side, held)) { await leave(db, market, [position]); notes.push(`closed ${symbol}`); }
+    if (donchianExit(await closes(market, symbol, DONCHIAN_DAYS + held, today), position.side, held)) { await leave(db, market, [position]); notes.push(`closed ${symbol}`); }
   }
   const all = eligible(db, now), spot = new Set(all.filter((item) => item.market === "spot").map((item) => item.instrument.symbol));
   const perps = all.filter((item, i) => item.market === "futures" && spot.has(item.instrument.symbol) && all.findIndex((other) => other.market === "futures" && other.instrument.symbol === item.instrument.symbol) === i);
   if (blocked(db, "D", now) || perps.length === 0) return null;
-  const ranked: Array<{ item: typeof perps[number]; closes: number[]; volume: number }> = [];
-  for (let i = 0; i < perps.length; i += 5) {
-    // One coin without data could change which five are the largest, so any failure ends today's attempt.
-    ranked.push(...(await Promise.all(perps.slice(i, i + 5).map(async (item) => {
-      const { symbol } = item.instrument, bars = closesOf(symbol, await market.daily(symbol, DONCHIAN_HISTORY)), closes = bars.map((bar) => bar.close);
-      const volume = donchianVolume(symbol, closes, bars.map((bar) => bar.quoteVolume));
-      return volume === null ? [] : [{ item, closes, volume }];
-    }))).flat());
-  }
-  const top = ranked.sort((a, b) => b.volume - a.volume).slice(0, DONCHIAN_ASSETS), open = new Set(livePositions(db, "D").map((position) => (JSON.parse(position.instrument) as Instrument).symbol));
-  for (const { item, closes } of top) {
-    const signal = donchianEntry(closes), { symbol } = item.instrument;
+  const top = await largest(market, perps, DONCHIAN_ASSETS, today), open = new Set(livePositions(db, "D").map(symbolOf));
+  for (const { item, symbol, closes: prices } of top) {
+    const signal = donchianEntry(prices);
     if (!signal || open.has(symbol)) continue;
     const book = await market.book(item.instrument), long = signal.side === "LONG", price = long ? book.asks[0][0] : book.bids[0][0];
-    const action = submitIdea(db, { profile: "D", ...item, side: signal.side, candleClose: today, version: DONCHIAN_VERSION, setup: "DONCHIAN_20", stop: (long ? 1 : -1) * (1 - signal.stop / price), target: long ? 9 : 0.9, reason: { rule: "DONCHIAN", ok: true, observed: closes.at(-1)!, limit: `20-day closing ${long ? "high" : "low"}` }, book }, market.now());
+    const action = submitIdea(db, { profile: "D", ...item, side: signal.side, candleClose: today, version: DONCHIAN_VERSION, setup: "DONCHIAN_20", stop: (long ? 1 : -1) * (1 - signal.stop / price), target: long ? 9 : 0.9, reason: { rule: "DONCHIAN", ok: true, observed: prices.at(-1)!, limit: `20-day closing ${long ? "high" : "low"}` }, book }, market.now());
     notes.push(`${signal.side} ${symbol} ${action}`);
   }
-  return `${top.map(({ item }) => item.instrument.symbol).join(" ")}: ${notes.join(", ") || "no change"}`;
+  return `${top.map((asset) => asset.symbol).join(" ")}: ${notes.join(", ") || "no change"}`;
 });
+
+/** Opens two legs of equal value in one transaction. The coarser contract goes first; the second leg is sized to it. */
+function enterPair(db: Db, first: Idea, second: Idea, tolerance: number, now: number): void {
+  transaction(db, () => {
+    const values = [first, second].map((idea, i) => {
+      const previous = livePositions(db, idea.profile).at(-1);
+      const action = submitIdea(db, i ? { ...idea, maxNotional: Number(previous!.qty) * previous!.entry! } : idea, now);
+      if (action !== "ENTER") throw new Error(`${idea.key} ${action}`);
+      const opened = livePositions(db, idea.profile).at(-1)!;
+      return Number(opened.qty) * opened.entry!;
+    });
+    if (Math.abs(values[1] / values[0] - 1) > tolerance) throw new Error(`legs differ by more than ${tolerance * 100}%`);
+  });
+}
 
 /** Profile E: spot long and futures short of the same coin, opened together or not at all. */
 export const carry = (db: Db, market: MarketPort) => daily(db, market, "CARRY", async (now, today) => {
   const { rows } = await market.carry(), notes: string[] = [];
   const held = new Map<string, Position[]>();
-  for (const position of livePositions(db, "E")) { const { symbol } = JSON.parse(position.instrument) as Instrument; held.set(symbol, [...held.get(symbol) ?? [], position]); }
+  for (const position of livePositions(db, "E")) { const symbol = symbolOf(position); held.set(symbol, [...held.get(symbol) ?? [], position]); }
   for (const [symbol, legs] of held) {
     const row = rows.find((item) => item.symbol === symbol);
     // Unknown funding is no reason to act on either side: the pair is hedged.
@@ -155,14 +180,7 @@ export const carry = (db: Db, market: MarketPort) => daily(db, market, "CARRY", 
     const [spotBook, perpBook] = await Promise.all([market.book(spot.instrument), market.book(perp.instrument)]), at = market.now();
     const shared = { profile: "E" as const, candleClose: today, version: CARRY_VERSION, setup: "FUNDING_CARRY", stop: CARRY_STOP, reason: { rule: "FUNDING", ok: true, observed: row.lastDayFunding!, limit: "on from 0.09% a day until negative" } };
     try {
-      transaction(db, () => {
-        const enterLeg = (idea: Idea) => { const action = submitIdea(db, idea, at); if (action !== "ENTER") throw new Error(`${idea.key} ${action}`); };
-        enterLeg({ ...shared, ...perp, side: "SHORT", target: 0.9, book: perpBook });
-        const short = livePositions(db, "E").at(-1)!, value = Number(short.qty) * short.entry!;
-        enterLeg({ ...shared, ...spot, side: "LONG", target: 9, book: spotBook, maxNotional: value });
-        const long = livePositions(db, "E").at(-1)!;
-        if (Math.abs(Number(long.qty) / Number(short.qty) - 1) > 0.05) throw new Error("legs differ by more than 5%");
-      });
+      enterPair(db, { ...shared, ...perp, side: "SHORT", target: 0.9, book: perpBook }, { ...shared, ...spot, side: "LONG", target: 9, book: spotBook }, 0.05, at);
       notes.push(`opened ${row.symbol}`);
     } catch (error) { notes.push(`skipped ${row.symbol}: ${errorMessage(error)}`); }
   }
@@ -172,13 +190,66 @@ export const carry = (db: Db, market: MarketPort) => daily(db, market, "CARRY", 
 
 /** Every minute: when one leg of a pair was stopped out, the other is no longer hedged and closes too. */
 export async function pairs(db: Db, market: MarketPort): Promise<void> {
-  const legs = livePositions(db, "E"), symbol = (position: Position) => (JSON.parse(position.instrument) as Instrument).symbol;
-  for (const leg of legs) {
-    if (legs.some((other) => other.id !== leg.id && symbol(other) === symbol(leg))) continue;
-    try { await leave(db, market, [leg]); logEvent(db, market.now(), "info", "CARRY", `closed the other half of ${symbol(leg)}`); }
-    catch (error) { logEvent(db, market.now(), "warn", "CARRY_FAILED", `${leg.key}: ${errorMessage(error)}`); }
+  const live = livePositions(db);
+  const partner = (leg: Position, other: Position) => other.id !== leg.id && other.profile === leg.profile && (leg.profile === "I" || symbolOf(other) === symbolOf(leg));
+  for (const leg of live) {
+    if ((leg.profile !== "E" && leg.profile !== "I") || live.some((other) => partner(leg, other))) continue;
+    try { await leave(db, market, [leg]); logEvent(db, market.now(), "info", "PAIR", `${leg.profile}: closed the other half, ${symbolOf(leg)}`); }
+    catch (error) { logEvent(db, market.now(), "warn", "PAIR_FAILED", `${leg.key}: ${errorMessage(error)}`); }
   }
 }
+
+/** Profile G: once per week, from Monday 00:05 UTC, the two strongest of the ten largest spot coins. A missed Monday is caught up with the latest closes. */
+export const rotation = (db: Db, market: MarketPort) => daily(db, market, "ROTATION", async (now, today) => {
+  const monday = utcDay(today - (new Date(today).getUTCDay() + 6) % 7 * DAY);
+  if (getMeta(db, "rotation_week") === monday) return "no change until Monday";
+  const spot = eligible(db, now).filter((item) => item.market === "spot"), notes: string[] = [];
+  if (spot.length === 0) return null;
+  const assets = await largest(market, spot, RULE_ASSETS, today), top = strongest(assets);
+  for (const position of livePositions(db, "G")) if (!top.includes(symbolOf(position))) { await leave(db, market, [position]); notes.push(`closed ${symbolOf(position)}`); }
+  const held = new Set(livePositions(db, "G").map(symbolOf)), wanted = top.filter((symbol) => !held.has(symbol));
+  if (wanted.length && blocked(db, "G", now)) return null;
+  for (const symbol of wanted) {
+    const { item, closes: prices } = assets.find((asset) => asset.symbol === symbol)!, book = await market.book(item.instrument);
+    notes.push(`${symbol} ${submitIdea(db, { profile: "G", ...item, side: "LONG", candleClose: today, version: ROTATION_VERSION, setup: "STRONGEST_28D", stop: ROTATION_STOP, target: 9, reason: { rule: "ROTATION", ok: true, observed: prices.at(-1)! / prices.at(-29)! - 1, limit: "top 2 of 10 over 28 days, rising" }, book }, market.now())}`);
+  }
+  setMeta(db, "rotation_week", monday);
+  return `strongest ${top.join(" ") || "none"}: ${notes.join(", ") || "no change"}`;
+});
+
+/** Profile H: a two-day drop in a coin above its 200-day average. */
+export const dips = (db: Db, market: MarketPort) => daily(db, market, "DIP", async (now, today) => {
+  const notes: string[] = [];
+  for (const position of livePositions(db, "H")) if (recovered(await closes(market, symbolOf(position), 5, today))) { await leave(db, market, [position]); notes.push(`closed ${symbolOf(position)}`); }
+  const spot = eligible(db, now).filter((item) => item.market === "spot"), held = new Set(livePositions(db, "H").map(symbolOf));
+  if (spot.length === 0) return null;
+  const found = (await largest(market, spot, RULE_ASSETS, today)).flatMap((asset) => { const value = dip(asset.closes); return value === null || held.has(asset.symbol) ? [] : [{ ...asset, value }]; }).sort((a, b) => a.value - b.value).slice(0, DIP_SLOTS - held.size);
+  if (found.length && blocked(db, "H", now)) return null;
+  for (const { item, symbol, value } of found) {
+    const book = await market.book(item.instrument);
+    notes.push(`${symbol} ${submitIdea(db, { profile: "H", ...item, side: "LONG", candleClose: today, version: DIP_VERSION, setup: "DIP_RSI2", stop: DIP_STOP, target: 9, reason: { rule: "DIP", ok: true, observed: value, limit: "RSI(2) below 10 above the 200-day average" }, book }, market.now())}`);
+  }
+  return notes.join(", ") || "no change";
+});
+
+/** Profile I: ETH against BTC on futures, both legs together. */
+export const ethBtc = (db: Db, market: MarketPort) => daily(db, market, "ETH_BTC", async (now, today) => {
+  const [eth, btc] = await Promise.all(["ETHUSDT", "BTCUSDT"].map((symbol) => closes(market, symbol, RULE_HISTORY, today)));
+  const { side, days: age, z } = pairState(eth, btc), legs = livePositions(db, "I"), text = `z ${z.toFixed(2)}`;
+  const wrong = legs.some((leg) => leg.side !== ((symbolOf(leg) === "ETHUSDT") === (side === 1) ? "LONG" : "SHORT"));
+  if (legs.length && !wrong && side !== 0) return `holding: ${text}`;
+  if (legs.length) await leave(db, market, legs);
+  // Only a fresh signal: a day or two late after the computer was off, never in the middle of the move, and once per signal.
+  const used = one(db, "SELECT id FROM positions WHERE profile = 'I' AND created_at >= ?", today - age * DAY);
+  if (side === 0 || age > PAIR_LATE || used) return `${legs.length ? "closed" : "no pair"}: ${text}`;
+  if (blocked(db, "I", now)) return null;
+  const [ethPerp, btcPerp] = await Promise.all([market.gatePerp("ETHUSDT"), market.gatePerp("BTCUSDT")]);
+  const [ethBook, btcBook] = await Promise.all([market.book(ethPerp), market.book(btcPerp)]);
+  const leg = (instrument: Instrument, book: Book, long: boolean): Idea => ({ profile: "I", key: instrumentKey(instrument), instrument, side: long ? "LONG" : "SHORT", candleClose: today, version: PAIR_VERSION, setup: "ETH_BTC_PAIR", stop: PAIR_STOP, target: long ? 9 : 0.9, reason: { rule: "PAIR", ok: true, observed: z, limit: "2 or more from the 60-day average" }, book });
+  try { enterPair(db, leg(ethPerp, ethBook, side === 1), leg(btcPerp, btcBook, side !== 1), 0.12, market.now()); }
+  catch (error) { return `skipped: ${errorMessage(error)}, ${text}`; }
+  return `${side === 1 ? "long ETH, short BTC" : "short ETH, long BTC"}: ${text}`;
+});
 
 /** Profile F: buys BTC spot once and never trades again. */
 export const hold = (db: Db, market: MarketPort) => daily(db, market, "HOLD", async (now, today) => {

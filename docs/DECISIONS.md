@@ -15,6 +15,7 @@
 | D-01 | Host: VPS dibeli lewat AppVerse (operator, 2026-12-25). Lihat catatan di bawah |
 | D-02 | SQLite (operator, 2026-12-25) |
 | D-04 | Scanner disalin ke AT14 (operator, 2026-12-25) |
+| D-14 | Tambah G = rotasi koin terkuat, H = beli saat turun, I = pasangan ETH/BTC (operator meminta sembilan strategi berbeda, 2026-12-26). H dan I rugi di backtest dan tidak layak dipilih. Syarat memilih satu ditulis sebelum ada hasil paper: [THREE_MORE](research/THREE_MORE.md) |
 | D-13 | Tambah D = Donchian 20 hari, E = funding carry, F = tahan BTC (operator, 2026-12-26). D/E boleh memakai `maxClusterRisk` 5% karena beberapa posisi searah adalah aturannya; F tanpa stop karena pembanding. Batas harian 3% dan drawdown 10% tetap. Enam strategi menaikkan peluang satu tampak untung karena kebetulan: pemenang satu bulan bukan bukti |
 | D-12 | A = spot aman (BTC SMA100), B = scalping spot/futures, C = futures (operator, 2026-12-26). Hanya PAPER; B dibangun walau backtest-nya rugi. Database baru `data/at14-abc.db`, run lama tetap di `data/at14.db` |
 | D-11 | Bulan 1 tetap memakai v6.1.2 berlabel NOT VALIDATED, khusus uji mesin; riset strategi harian jalan paralel (operator, 2026-12-25) |

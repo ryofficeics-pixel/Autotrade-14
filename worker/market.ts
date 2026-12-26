@@ -1,7 +1,7 @@
 import { REGIME_BARS } from "@/lib/decision/regime";
 import { getBook, type Book } from "@/lib/market/book";
 import { getSpotHistoricalKlines, INTERVAL_MS } from "@/lib/market/binance";
-import { binanceUsdmProvider, gateUsdtProvider } from "@/lib/market/futures";
+import { binanceUsdmProvider, gateUsdtProvider, loadFuturesUniverse } from "@/lib/market/futures";
 import { fetchJson, MarketDataError } from "@/lib/market/http";
 import { getMinuteBars, type MinuteBar } from "@/lib/market/minute-bars";
 import type { Candle, Instrument } from "@/lib/market/types";
@@ -24,6 +24,8 @@ export interface MarketPort {
   /** The last `days` finished daily spot candles. */
   daily(symbol: string, days: number): Promise<DailyBar[]>;
   carry(): Promise<CarrySignal>;
+  /** Gate contract whatever the main futures source is: its small BTC and ETH contracts fit a small account. */
+  gatePerp(symbol: string): Promise<Instrument>;
   hourly(instrument: Instrument): Promise<Candle[]>;
   book(instrument: Instrument): Promise<Book>;
   minuteBars(instrument: Instrument, since: number): Promise<MinuteBar[]>;
@@ -52,6 +54,12 @@ export const liveMarket: MarketPort = {
     return (await getSpotHistoricalKlines(symbol, "1d", today - days * DAY, today - 1)).map((bar) => ({ ...bar, quoteVolume: bar.quoteVolume ?? 0 }));
   },
   carry: () => getCarrySignal(),
+  async gatePerp(symbol) {
+    const { universe, attempts } = await loadFuturesUniverse("gate");
+    const ticker = universe?.tickers.find((item) => item.instrument.symbol === symbol && item.instrument.exchange === "GATE");
+    if (!ticker) throw new MarketDataError(`Gate ${symbol} unavailable: ${Object.values(attempts).map((status) => status.detail).join("; ")}`, "Gate");
+    return ticker.instrument;
+  },
   hourly(instrument) {
     const bars = CORRELATION_BARS + 1;
     if (instrument.marketType === "SPOT") return spotHours(instrument.nativeSymbol, bars);

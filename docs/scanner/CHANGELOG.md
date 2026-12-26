@@ -1,5 +1,9 @@
 # Changelog
 
+## AT14 · 2026-12-26 · profiles G, H, I
+Added
+- G `rotation-1.0.0`, H `dip-1.0.0`, I `pair-1.0.0` (Gate contracts).
+
 ## AT14 · 2026-12-26 · profiles D, E, F
 Added
 - D `donchian-1.0.0`, E `carry-1.0.1` (existing rule, now traded on paper), F `hold-1.0.0`. An existing database keeps its accounts and settings; the new accounts are added at the next start.

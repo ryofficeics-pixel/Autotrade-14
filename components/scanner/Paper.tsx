@@ -14,7 +14,7 @@ type Paper = JsonState<PaperState>;
 /** The worker writes a heartbeat every minute. */
 const WORKER_LATE_MS = 3 * 60_000;
 
-const NOT_VALIDATED = "Strategies not validated: B and C lost money in backtests after costs, the others are not proven. Paper money only.";
+const NOT_VALIDATED = "Strategies not validated: B, C, H and I lost money in backtests after costs, the others are not proven. Paper money only.";
 
 const usd = (value: number | null, signed = false) => (value === null || !Number.isFinite(value) ? NA : `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)} USDT`);
 const quantity = (value: number) => Number(value.toPrecision(8)).toString();
@@ -126,7 +126,7 @@ export function PositionsView({ paper, now }: { paper: Paper; now: number }) {
 }
 
 const LINE = ["var(--blue)", "var(--amber)", "var(--green)", "var(--red)", "var(--text)", "var(--muted)"];
-const DASH = [undefined, "6 3", "2 3", "10 3", "8 3 2 3", "1 4"];
+const DASH = [undefined, "6 3", "2 3", "10 3", "8 3 2 3", "1 4", "12 4 2 4", "3 6", "6 2 1 2"];
 
 function EquityChart({ profiles }: { profiles: PaperPerformance["profiles"] }) {
   const points = profiles.flatMap((profile) => profile.curve);
@@ -139,11 +139,11 @@ function EquityChart({ profiles }: { profiles: PaperPerformance["profiles"] }) {
   return (
     <figure className="equity">
       <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label={`Paper equity per profile. ${profiles.map((profile) => `${profile.profile}: ${usd(profile.curve.at(-1)?.[1] ?? null)}`).join(", ")}`}>
-        {profiles.map((profile, i) => <polyline key={profile.profile} fill="none" stroke={LINE[i]} strokeDasharray={DASH[i]} strokeWidth="2" vectorEffect="non-scaling-stroke" points={profile.curve.map(([time, value]) => `${x(time).toFixed(1)},${y(value).toFixed(1)}`).join(" ")} />)}
+        {profiles.map((profile, i) => <polyline key={profile.profile} fill="none" stroke={LINE[i % LINE.length]} strokeDasharray={DASH[i]} strokeWidth="2" vectorEffect="non-scaling-stroke" points={profile.curve.map(([time, value]) => `${x(time).toFixed(1)},${y(value).toFixed(1)}`).join(" ")} />)}
       </svg>
       <figcaption className="hint">
         {usd(low)} to {usd(high)} · {formatTime(t0)} to {formatTime(t1)}
-        <span className="legend">{profiles.map((profile, i) => <span key={profile.profile}><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke={LINE[i]} strokeDasharray={DASH[i]} strokeWidth="2" /></svg> {profile.profile}</span>)}</span>
+        <span className="legend">{profiles.map((profile, i) => <span key={profile.profile}><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke={LINE[i % LINE.length]} strokeDasharray={DASH[i]} strokeWidth="2" /></svg> {profile.profile}</span>)}</span>
       </figcaption>
     </figure>
   );
@@ -164,11 +164,11 @@ export function PerformanceView({ result }: { result: JsonState<PaperPerformance
       <EquityChart profiles={profiles} />
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th scope="col">Profile</th>{profiles.map((profile) => <th scope="col" key={profile.profile}>{profile.profile}</th>)}</tr></thead>
-          <tbody>{rows.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{profiles.map((profile) => <td className="num" key={profile.profile}>{value(profile)}</td>)}</tr>)}</tbody>
+          <thead><tr><th scope="col">Strategy</th>{rows.map(([label]) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{profiles.map((profile) => <tr key={profile.profile}><th scope="row">{profile.profile} · {STRATEGIES[profile.profile as Profile].name}</th>{rows.map(([label, value]) => <td className="num" key={label}>{value(profile)}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <p className="hint">Same signals, three risk sizes. R is the net result divided by the risk at entry.</p>
+      <p className="hint">Each profile is its own strategy with its own 400 USDT. The best of nine is partly luck. R is the net result divided by the risk at entry.</p>
     </Section>
   );
 }

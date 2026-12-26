@@ -1,7 +1,7 @@
 import type { RiskConfig } from "../risk/config";
 
 /** One strategy per profile (docs/TRADING_SPEC.md §11). No server imports: the browser shows these texts. */
-export type Profile = "A" | "B" | "C" | "D" | "E" | "F";
+export type Profile = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I";
 interface Strategy {
   name: string; rule: string; evidence: string;
   /** Wins over the shared risk settings: the rule was defined with these values. */
@@ -52,6 +52,24 @@ export const STRATEGIES: Record<Profile, Strategy> = {
     // The wallet share gives the same position size as profile A, so the two can be compared.
     fixed: { futuresEnabled: false, maxSpotPositions: 1, maxWalletShare: 0.325, maxStop: 0.96, maxHoldHours: UNTIL_SIGNAL },
     risk: { riskPerTrade: 0.17, maxOpenRisk: 0.17 },
+  },
+  G: {
+    name: "Strongest coins",
+    rule: "Each Monday buys the two of ten large spot coins that rose most in 28 days, if they rose at all. Stop 20%.",
+    evidence: "Backtest Mar 2025 – Dec 2026: +5%, drawdown 31%, above this account's 10% limit. One trade made all of the profit. Not proven.",
+    fixed: { futuresEnabled: false, maxSpotPositions: 2, maxWalletShare: 0.45, maxStop: 0.21, maxClusterRisk: 0.06, maxHoldHours: UNTIL_SIGNAL },
+  },
+  H: {
+    name: "Buy the dip",
+    rule: "Buys a sharp two-day drop in a large spot coin that is above its 200-day average. Out above the 5-day average, at a 10% stop, or after 10 days.",
+    evidence: "Backtest Mar 2025 – Dec 2026: −21%. It lost in 2019 – 2025 too.",
+    fixed: { futuresEnabled: false, maxSpotPositions: 2, maxWalletShare: 0.45, maxStop: 0.11, maxClusterRisk: 0.04, maxHoldHours: 240 },
+  },
+  I: {
+    name: "ETH/BTC pair",
+    rule: "When ETH is unusually dear or cheap against BTC, shorts the dear one and buys the cheap one on futures. Out when the ratio is normal again or after 30 days.",
+    evidence: "Backtest Mar 2025 – Dec 2026: −8%. It lost in 2019 – 2025 too.",
+    fixed: { spotEnabled: false, maxPositions: 2, maxFuturesPositions: 2, maxWalletShare: 0.3, leverage: 1, maxStop: 0.21, maxHoldHours: UNTIL_SIGNAL },
   },
 };
 

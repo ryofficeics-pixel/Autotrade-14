@@ -30,6 +30,9 @@ Sejak 2026-12-26 tiap profil adalah strategi sendiri: [TRADING_SPEC §11](TRADIN
 | C Futures | 2.00% | futures saja |
 | D Trend | 1.00% | futures saja, 5 posisi, stop maks 20%, risiko searah maks 5%, tanpa batas waktu |
 | E Carry | 2.40% per kaki | 2 spot + 2 futures, leverage 1, risiko searah maks 5%, tanpa batas waktu |
+| G Strongest | 3.00% | 2 posisi spot, risiko searah maks 6%, tanpa batas waktu |
+| H Dip | 2.00% | 2 posisi spot, risiko searah maks 4%, maks 10 hari |
+| I Pair | 3.00% per kaki | 2 posisi futures, leverage 1, tanpa batas waktu |
 | F Hold BTC | 17% (tanpa stop praktis) | 1 posisi spot, pembanding |
 
 Fill model sama; modal, posisi, ledger, breaker terpisah. Untuk C, R-03 = 6%.
