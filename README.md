@@ -8,6 +8,7 @@ Sistem riset dan **paper trading** kripto otomatis berbantuan AI: Binance Spot +
 
 ## Jalankan di komputer sendiri (1 klik)
 Perlu Node 22.13 atau lebih baru. Klik dua kali `start.bat` (Windows) atau `start.command` (macOS); Linux: `npm run local`.
+Pindah komputer atau ambil versi terbaru: klik dua kali `sync.bat` di foldernya (perlu Git), lalu `start.bat`. Perubahan lokal pada kode dibuang. Riwayat trading (`data/`) dan `.env.local` tidak ada di GitHub: salin sendiri.
 - Menghentikan run sebelumnya, memasang paket dan build bila ada yang berubah, menyalakan worker + UI, lalu membuka browser. Data tetap ada di `data/`.
 - Token operator dibuat otomatis di `.env.local`.
 - Tiga kali start dalam 15 menit menyalakan breaker `RESTART_LOOP`: entry baru diblokir sampai Resume di Settings. Ini disengaja.
