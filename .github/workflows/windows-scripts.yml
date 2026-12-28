@@ -1,0 +1,41 @@
+name: Windows scripts
+on:
+  push:
+    paths: ["*.bat", ".github/workflows/windows-scripts.yml"]
+permissions:
+  contents: read
+jobs:
+  one-click:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Click fresh-start.bat and sync.bat in folders with spaces and brackets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # A local stand-in for GitHub whose start script only writes a marker: no exchange calls in CI.
+          git config --global user.name ci; git config --global user.email ci@example.invalid
+          $remote = "$env:RUNNER_TEMP\remote"
+          git clone -q . $remote; Set-Location $remote; git checkout -q -B main
+          Set-Content scripts/start-local.mjs 'import { existsSync, mkdirSync, writeFileSync } from "node:fs"; if (existsSync("data")) process.exit(1); mkdirSync("data"); writeFileSync("data/started", "");'
+          git commit -qam stub
+          git config --global "url.$($remote.Replace('\','/')).insteadOf" https://github.com/ryofficeics-pixel/Autotrade-14.git
+          function Wait-For($path) { for ($i = 0; $i -lt 60; $i++) { if (Test-Path -LiteralPath $path) { return }; Start-Sleep 1 }; Get-ChildItem (Split-Path (Split-Path $path)) -Force -Recurse -Depth 1 | Out-String | Write-Host; throw "missing: $path" }
+          function Close-Windows { Get-CimInstance Win32_Process -Filter "name='cmd.exe'" | Where-Object CommandLine -match 'autotrade-14-(fresh|sync)' | ForEach-Object { Stop-Process $_.ProcessId -Force } }
+          foreach ($name in 'autotrade 14', '03) Software\test run') {
+            $folder = "$env:RUNNER_TEMP\$name"; New-Item -ItemType Directory $folder | Out-Null
+            Copy-Item "$env:GITHUB_WORKSPACE\fresh-start.bat" $folder
+            Start-Process "$folder\fresh-start.bat"; Wait-For "$folder\data\started"; Close-Windows
+            Set-Content "$folder\data\history" x
+            Start-Process "$folder\fresh-start.bat"; Start-Sleep 3
+            for ($i = 0; $i -lt 60 -and -not (Get-ChildItem "$folder\data-old-*\history"); $i++) { Start-Sleep 1 }
+            Wait-For "$folder\data\started"; Close-Windows
+            if (-not (Get-ChildItem "$folder\data-old-*\history") -or (Test-Path "$folder\data\history")) { throw 'history was not set aside' }
+            Set-Content "$folder\data\history" x; Remove-Item "$folder\README.md"
+            Start-Process "$folder\sync.bat"; Wait-For "$folder\README.md"; Close-Windows
+            if (-not (Test-Path "$folder\data\history")) { throw 'sync lost the history' }
+            Write-Host "ok: $folder"
+          }

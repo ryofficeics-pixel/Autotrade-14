@@ -3,12 +3,16 @@ rem From nothing to a running app: installs Git and Node.js if missing, download
 rem Needs no other file. Old trading history is set aside as data-old-..., never deleted. To update and keep history use sync.bat.
 title Autotrade 14 - fresh start
 rem Runs from a copy: Windows locks a running file, and Git may have to replace this one.
-if not "%~1"=="run" (
+rem No quoted arguments after start: Windows strips the outer quotes and a path with a space breaks.
+if /i not "%~n0"=="autotrade-14-fresh" (
   copy /y "%~f0" "%TEMP%\autotrade-14-fresh.bat" >nul
-  start "" "%TEMP%\autotrade-14-fresh.bat" run "%~dp0." "%~nx0"
+  set "AT14_DIR=%~dp0."
+  set "AT14_FILE=%~nx0"
+  cd /d "%TEMP%"
+  start "" cmd /c .\autotrade-14-fresh.bat
   exit /b
 )
-cd /d "%~2"
+cd /d "%AT14_DIR%"
 if errorlevel 1 exit /b 1
 rem Where the installers put them: this window does not see a changed PATH.
 set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Programs\Git\cmd;%ProgramFiles%\nodejs"
@@ -43,7 +47,7 @@ if errorlevel 1 (
 
 rem In a folder with other files, such as Downloads, the app gets its own subfolder.
 set OTHER=
-if not exist .git if not exist scripts\start-local.mjs for /f "delims=" %%F in ('dir /b /a') do if /i not "%%F"=="%~3" if /i not "%%F"=="sync.bat" if /i not "%%F"=="data" if /i not "%%F"==".env.local" if /i not "%%F"=="desktop.ini" set OTHER=1
+if not exist .git if not exist scripts\start-local.mjs for /f "delims=" %%F in ('dir /b /a') do if /i not "%%F"=="%AT14_FILE%" if /i not "%%F"=="sync.bat" if /i not "%%F"=="data" if /i not "%%F"==".env.local" if /i not "%%F"=="desktop.ini" set OTHER=1
 if defined OTHER (
   if not exist Autotrade-14 mkdir Autotrade-14
   cd Autotrade-14
