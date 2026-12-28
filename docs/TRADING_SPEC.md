@@ -144,3 +144,11 @@ Aturan lengkap dan hasil: [SNIPER](research/SNIPER.md). **Rugi di periode uji.**
 - Semua pasangan spot USDT dengan volume 24 jam ≥ $1 juta, bukan universe harian. Spread maks 30 bps.
 - Keluar: stop di separuh harga tertinggi sejak masuk, diperbarui tiap jam; atau setelah 90 hari tanpa kenaikan 50%.
 - Dipindai tiap 10 menit di samping loop utama. Hasil lebih tua dari 5 menit dibuang. Satu keputusan per koin per hari.
+
+### Profil K · EMA/VWAP (operator, 2026-12-28)
+Aturan lengkap dan hasil: [EMA_VWAP](research/EMA_VWAP.md). **Rugi di backtest.** Versi sinyal `ema-vwap-1.0.0`.
+
+- Emas `XAU_USDT`, 5 menit, Senin–Jumat 07.00–17.00 WIB: long bila EMA21 di atas EMA50 dan EMA200, short bila di bawah keduanya. Keluar bila syarat hilang atau 17.00.
+- Nasdaq `QQQ_USDT`, 15 menit, 09.30–16.00 New York: long bila tutup di atas EMA9 dan VWAP sesi, short bila di bawah keduanya. Keluar bila tutup melewati EMA9 atau sesi habis.
+- Stop 1%. Setelah stop: tunggu arah berubah. ± 140 USDT per posisi, maks satu per aset, leverage 2.
+- Selalu data Gate. Entry hanya dalam 2 menit setelah candle tutup; candle hilang = tidak ada entry.

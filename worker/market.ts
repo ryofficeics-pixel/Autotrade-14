@@ -2,9 +2,11 @@ import { REGIME_BARS } from "@/lib/decision/regime";
 import { getBook, type Book } from "@/lib/market/book";
 import { getSpotHistoricalKlines, INTERVAL_MS } from "@/lib/market/binance";
 import { binanceUsdmProvider, gateUsdtProvider, loadFuturesUniverse } from "@/lib/market/futures";
+import { parseGateContract } from "@/lib/market/futures/gate-usdt";
+import { toGatePair } from "@/lib/market/gate-spot";
 import { fetchJson, MarketDataError } from "@/lib/market/http";
 import { getMinuteBars, type MinuteBar } from "@/lib/market/minute-bars";
-import type { Candle, Instrument } from "@/lib/market/types";
+import type { Candle, Instrument, KlineInterval } from "@/lib/market/types";
 import { CORRELATION_BARS } from "@/lib/risk/correlation";
 import { runScan, type ScanResponseBody } from "@/lib/scan/run-scan";
 import { getCarrySignal, type CarrySignal } from "@/lib/strategies/carry-live";
@@ -30,6 +32,8 @@ export interface MarketPort {
   carry(gateOnly: boolean): Promise<CarrySignal>;
   /** Gate contract whatever the main futures source is: its small BTC and ETH contracts fit a small account. */
   gatePerp(symbol: string): Promise<Instrument>;
+  /** Finished candles of one named Gate contract, also when it is not a crypto coin. For profile K. */
+  gateBars(symbol: string, interval: KlineInterval, count: number): Promise<{ instrument: Instrument; bars: Candle[] }>;
   hourly(instrument: Instrument): Promise<Candle[]>;
   /** Net buying of every liquid spot coin, for profile J. */
   flows(): Promise<{ rows: Flow[]; failed: number }>;
@@ -69,6 +73,13 @@ export const liveMarket: MarketPort = {
     const ticker = universe?.tickers.find((item) => item.instrument.symbol === symbol && item.instrument.exchange === "GATE");
     if (!ticker) throw new MarketDataError(`Gate ${symbol} unavailable: ${Object.values(attempts).map((status) => status.detail).join("; ")}`, "Gate");
     return ticker.instrument;
+  },
+  async gateBars(symbol, interval, count) {
+    const contract = await fetchJson(`https://api.gateio.ws/api/v4/futures/usdt/contracts/${toGatePair(symbol)}`, { source: "Gate contract", timeoutMs: 5_000, retries: 1 });
+    // Gold and ETFs are kept out of the coin universe on purpose; here the contract was chosen by name.
+    const { instrument, reason } = parseGateContract({ ...contract as object, contract_type: "" });
+    if (instrument?.symbol !== symbol) throw new MarketDataError(`Gate ${symbol} unavailable: ${reason ?? "wrong contract"}`, "Gate", "validation");
+    return { instrument, bars: await gateUsdtProvider.getKlines(instrument, interval, count) };
   },
   hourly(instrument) {
     const bars = CORRELATION_BARS + 1;

@@ -14,7 +14,7 @@ type Paper = JsonState<PaperState>;
 /** The worker writes a heartbeat every minute. */
 const WORKER_LATE_MS = 3 * 60_000;
 
-const NOT_VALIDATED = "Strategies not validated: B, C, H, I and J lost money in backtests after costs, the others are not proven. Paper money only.";
+const NOT_VALIDATED = "Strategies not validated: B, C, H, I, J and K lost money in backtests after costs, the others are not proven. Paper money only.";
 
 const usd = (value: number | null, signed = false) => (value === null || !Number.isFinite(value) ? NA : `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toFixed(2)} USDT`);
 const quantity = (value: number) => Number(value.toPrecision(8)).toString();
@@ -168,7 +168,7 @@ export function PerformanceView({ result }: { result: JsonState<PaperPerformance
           <tbody>{profiles.map((profile) => <tr key={profile.profile}><th scope="row">{profile.profile} · {STRATEGIES[profile.profile as Profile].name}</th>{rows.map(([label, value]) => <td className="num" key={label}>{value(profile)}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <p className="hint">Each profile is its own strategy with its own 400 USDT. The best of ten is partly luck. R is the net result divided by the risk at entry.</p>
+      <p className="hint">Each profile is its own strategy with its own 400 USDT. The best of eleven is partly luck. R is the net result divided by the risk at entry.</p>
     </Section>
   );
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## AT14 · 2026-12-28 · profile K
+Added
+- K `ema-vwap-1.0.0`: EMA 21/50/200 on gold, 9 EMA and VWAP on QQQ, Gate futures. It lost money in its backtest.
+
 ## AT14 · 2026-12-28 · profile J and the daily review
 Added
 - J `sniper-1.0.0`. It lost money in its test period.

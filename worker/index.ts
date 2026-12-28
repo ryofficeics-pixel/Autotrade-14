@@ -5,6 +5,7 @@ import { dailyReview } from "@/lib/paper/review";
 import { utcDay } from "@/lib/portfolio/engine";
 import { dbPath, getMeta, logEvent, openDb, setMeta, type Db } from "@/lib/store/db";
 import { boot, checkFutures, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
+import { emaVwap } from "./ema-vwap";
 import { liveMarket } from "./market";
 import { sniper } from "./sniper";
 import { carry, dips, donchian, ethBtc, hold, pairs, rotation, scalp, trend } from "./strategies";
@@ -56,6 +57,7 @@ async function main() {
       await refreshUniverse(db, liveMarket);
       await checkFutures(db, liveMarket);
       await scalp(db, liveMarket);
+      await emaVwap(db, liveMarket);
       await pairs(db, liveMarket);
       await sniper(db, liveMarket);
       for (const strategy of [trend, donchian, carry, hold, rotation, dips, ethBtc]) await strategy(db, liveMarket);

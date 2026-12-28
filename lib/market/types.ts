@@ -94,7 +94,7 @@ export interface Candle {
   takerBuyVolume?: number;
 }
 
-export type KlineInterval = "1m" | "15m" | "1h" | "4h" | "1d";
+export type KlineInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 
 export interface MarketTicker {
   symbol: string;

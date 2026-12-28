@@ -33,6 +33,7 @@ Sejak 2026-12-26 tiap profil adalah strategi sendiri: [TRADING_SPEC §11](TRADIN
 | G Strongest | 3.00% | 2 posisi spot, risiko searah maks 6%, tanpa batas waktu |
 | H Dip | 2.00% | 2 posisi spot, risiko searah maks 4%, maks 10 hari |
 | I Pair | 3.00% per kaki | 2 posisi futures, leverage 1, tanpa batas waktu |
+| K EMA/VWAP | 0.45% | 2 posisi futures, stop 1%, keluar di akhir sesi |
 | J Sniper | 1.25% | 8 posisi spot, risiko terbuka maks 10%, stop 50%, tanpa batas waktu |
 | F Hold BTC | 17% (tanpa stop praktis) | 1 posisi spot, pembanding |
 

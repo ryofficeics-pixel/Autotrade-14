@@ -1,7 +1,7 @@
 import type { RiskConfig } from "../risk/config";
 
 /** One strategy per profile (docs/TRADING_SPEC.md §11). No server imports: the browser shows these texts. */
-export type Profile = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J";
+export type Profile = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K";
 interface Strategy {
   name: string; rule: string; evidence: string;
   /** Wins over the shared risk settings: the rule was defined with these values. */
@@ -76,6 +76,12 @@ export const STRATEGIES: Record<Profile, Strategy> = {
     rule: "Every 10 minutes looks through all liquid spot coins for heavy net buying while the price is still flat. About 10 USDT per shot, up to eight. Out at half of the highest price since entry, or after 90 days without a 50% rise.",
     evidence: "Backtest Mar 2025 – Dec 2026: −11% per shot on average, 400 became 310 USDT. 4 of 608 shots reached 10×, too few to pay for the rest.",
     fixed: { futuresEnabled: false, maxPositions: 8, maxSpotPositions: 8, maxWalletShare: 0.06, maxStop: 0.51, maxClusterRisk: 0.1, maxHoldHours: UNTIL_SIGNAL },
+  },
+  K: {
+    name: "EMA/VWAP",
+    rule: "Two chart rules from social media, on futures. Gold: 5-minute 21 EMA above or below the 50 and 200 EMA, 07:00–17:00 Jakarta. Nasdaq ETF (QQQ): 15-minute close beyond the 9 EMA and VWAP, New York hours. Stop 1%.",
+    evidence: "Backtest on gold Dec 2025 – Nov 2026: 400 became 205 USDT after costs. On Nasdaq Apr – Nov 2026: 121. The moves are smaller than the fees.",
+    fixed: { spotEnabled: false, maxPositions: 2, maxFuturesPositions: 2, maxWalletShare: 0.36, maxClusterRisk: 0.009, stopCooldownHours: 0, streakCooldownHours: 1, maxHoldHours: UNTIL_SIGNAL },
   },
 };
 

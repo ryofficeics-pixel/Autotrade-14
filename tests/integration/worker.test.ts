@@ -9,6 +9,7 @@ import type { ScanResponseBody } from "@/lib/scan/run-scan";
 import { buildCostModel } from "@/lib/signals/costs";
 import { dailyReview, readReviews } from "@/lib/paper/review";
 import type { Flow } from "@/lib/strategies/sniper";
+import { emaVwap } from "@/worker/ema-vwap";
 import { sniper } from "@/worker/sniper";
 import { all, logEvent, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
@@ -63,6 +64,13 @@ class FakeMarket implements MarketPort {
   flowRows: Flow[] = [];
   async flows() { this.call("flows"); return { rows: this.flowRows, failed: 0 }; }
   async spotInstrument(symbol: string) { this.call("spotInstrument"); return named(X, symbol.replace("USDT", "")); }
+  /** Closes of the last finished candles per symbol, newest last. */
+  gate: Record<string, number[]> = {};
+  async gateBars(symbol: string, interval: "5m" | "15m") {
+    this.call("gateBars");
+    const step = interval === "5m" ? 5 * MINUTE : 15 * MINUTE, end = Math.floor(this.time / step) * step, closes = this.gate[symbol] ?? [];
+    return { instrument: { ...named(PERP, symbol.replace("USDT", "")), exchange: "GATE" as const, minNotional: null }, bars: closes.map((close, i): Candle => ({ openTime: end - (closes.length - i) * step, closeTime: end - (closes.length - i - 1) * step - 1, open: close, high: close, low: close, close, volume: 1 })) };
+  }
   hours: Candle[] | null = null;
   async hourly() { this.call("hourly"); return this.hours ?? wave(5, 721); }
   async book(): Promise<Book> { this.call("book"); return { bids: [[this.price - 0.01, 1e5]], asks: [[this.price + 0.01, 1e5]], time: this.time }; }
@@ -78,7 +86,7 @@ let db: Db, market: FakeMarket;
 const sleep = async (ms: number) => { market.time += ms; };
 const cycle = (slot = SLOT_TIME) => decide(db, market, slot, sleep);
 const positions = () => all<Position>(db, "SELECT * FROM positions ORDER BY id");
-const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]) expect(invariantProblems(db, profile)).toEqual([]); };
+const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]) expect(invariantProblems(db, profile)).toEqual([]); };
 const command = (name: string, params = {}) => { run(db, "INSERT INTO commands (command, params, note, created_at) VALUES (?, ?, '', ?)", name, JSON.stringify(params), market.time); return runCommands(db, market); };
 
 beforeEach(async () => { db = openDb(":memory:"); market = new FakeMarket(); boot(db, market.time - HOUR); await refreshUniverse(db, market); });
@@ -461,7 +469,7 @@ it("a database from before D, E and F keeps its accounts and settings and gains 
   const stored = all<{ json: string }>(old, "SELECT json FROM config_versions ORDER BY id").map((row) => JSON.parse(row.json));
   expect(stored).toHaveLength(2);
   expect(stored[1]).toMatchObject({ dailyLoss: 0.02, profiles: { B: { riskPerTrade: 0.005 }, D: DEFAULT_CONFIG.profiles.D } });
-  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(10);
+  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(11);
 });
 
 describe("profiles G, H and I", () => {
@@ -621,5 +629,49 @@ describe("daily review", () => {
     expect(reviews[2].problems).toContainEqual({ code: "PRICE_FAILED", count: 1, last: "x" });
     expect(reviews[1]).toMatchObject({ uptime: 0, trades: [] });
     expect(reviews[1].attention[0]).toContain("ran 0%");
+  });
+});
+
+describe("profile K, EMA/VWAP", () => {
+  const held = () => positions().filter((p) => p.profile === "K"), live = () => livePositions(db, "K");
+  const run5 = async (next: number) => { market.gate.XAUUSDT = [...market.gate.XAUUSDT, next].slice(-1_000); market.price = next; market.time = (Math.floor(market.time / (5 * MINUTE)) + 1) * 5 * MINUTE + 4_000; await emaVwap(db, market); };
+  const trending = (to: number) => Array.from({ length: 1_000 }, (_, i) => to * (1 + (i - 999) * 1e-5));
+  beforeEach(async () => { market.time = Date.UTC(2026, 0, 6, 3, 0, 4); market.price = 100; market.gate = { XAUUSDT: trending(100) }; await refreshUniverse(db, market); });
+
+  it("buys gold once while the averages are stacked, about 140 USDT with a 1% stop", async () => {
+    await emaVwap(db, market); await emaVwap(db, market); await run5(100.001);
+    expect(held()).toHaveLength(1);
+    expect(held()[0]).toMatchObject({ side: "LONG", setup: "GOLD_EMA_STACK", status: "OPEN" });
+    expect(Number(held()[0].qty) * held()[0].entry!).toBeGreaterThan(130); expect(Number(held()[0].qty) * held()[0].entry!).toBeLessThan(145);
+    expect(held()[0].stop).toBeCloseTo(99, 1);
+    sound();
+  });
+  it("turns short when the averages turn, and is flat after 17:00 in Jakarta without needing candles", async () => {
+    await emaVwap(db, market);
+    market.gate.XAUUSDT = trending(100).map((close) => 200 - close); await run5(99.99);
+    expect(held().map((p) => [p.side, p.exit_reason])).toEqual([["LONG", "SIGNAL"], ["SHORT", null]]);
+    market.time = Date.UTC(2026, 0, 6, 10, 0, 4); market.fail.add("gateBars"); await emaVwap(db, market);
+    expect(live()).toEqual([]);
+    sound();
+  });
+  it("after a stop it waits until the direction changed", async () => {
+    await emaVwap(db, market);
+    run(db, "UPDATE positions SET stop = 99.5 WHERE profile = 'K'");
+    market.price = 99.4; market.time += 2 * MINUTE; await minute(db, market);
+    expect(held()[0].exit_reason).toBe("STOP");
+    await run5(100.01); await run5(100.01);
+    expect(held()).toHaveLength(1);
+    const up = market.gate.XAUUSDT; market.gate.XAUUSDT = up.map((close) => 200 - close); await run5(99.98);
+    expect(held().map((p) => p.side)).toEqual(["LONG", "SHORT"]);
+    sound();
+  });
+  it("a gap, a short history, a late candle or a late run: no entry", async () => {
+    const good = market.gate.XAUUSDT, original = market.gateBars.bind(market);
+    market.gate.XAUUSDT = good.slice(1); await emaVwap(db, market);
+    market.gate.XAUUSDT = good;
+    market.gateBars = async (symbol, interval) => { const result = await original(symbol, interval); result.bars.forEach((bar, i) => { if (i < 500) { bar.openTime -= 5 * MINUTE; } }); return result; }; await emaVwap(db, market);
+    market.gateBars = async (symbol, interval) => { const result = await original(symbol, interval); result.bars.forEach((bar) => { bar.openTime -= 5 * MINUTE; bar.closeTime -= 5 * MINUTE; }); return result; }; await emaVwap(db, market);
+    market.gateBars = original; market.time += 3 * MINUTE; await emaVwap(db, market);
+    expect(held()).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dip, pairState, recovered, rsi2, strongest } from "@/lib/strategies/daily-rules";
 import type { Candle } from "@/lib/market/types";
 import { isTarget, measureFlow } from "@/lib/strategies/sniper";
+import { EMA_RULES } from "@/lib/strategies/ema-vwap";
 import { donchianEntry, donchianExit } from "@/lib/strategies/donchian";
 
 const H4 = 14_400_000;
@@ -62,5 +63,22 @@ describe("daily rules", () => {
     expect(state(climb.slice(0, 30))).toMatchObject({ side: -1, days: 29 });
     expect(state(climb)).toMatchObject({ side: 0 });
     expect(() => pairState([1, 2], [1, 2])).toThrow();
+  });
+});
+
+describe("EMA/VWAP", () => {
+  const [gold, nasdaq] = EMA_RULES;
+  it("knows the sessions, also across the US clock change", () => {
+    expect(["2026-12-28T00:00Z", "2026-12-28T09:55Z", "2026-12-28T10:00Z", "2026-12-26T03:00Z"].map((t) => gold.open(Date.parse(t)))).toEqual([true, true, false, false]);
+    expect(["2026-12-28T14:15Z", "2026-12-28T14:30Z", "2026-12-28T20:45Z", "2026-12-28T21:00Z", "2026-07-06T13:30Z", "2026-07-06T20:00Z", "2026-07-05T15:00Z"].map((t) => nasdaq.open(Date.parse(t)))).toEqual([false, true, true, false, true, false, false]);
+  });
+  it("starts the VWAP at the opening bell and gives no signal when that candle is missing", () => {
+    const open = Date.parse("2026-12-28T14:30Z"), step = 900_000;
+    const make = (from: number, to: number) => Array.from({ length: to - from }, (_, k): Candle => { const i = from + k, close = i < 0 ? 200 : 100 + i; return { openTime: open + i * step, closeTime: open + (i + 1) * step - 1, open: close, high: close, low: close, close, volume: 5 }; });
+    const states = nasdaq.states(make(-20, 24));
+    expect(states[19].enter).toBeNull(); expect(states[20].enter).toBeNull();
+    // Above the session VWAP long before the 9 EMA has come down from yesterday's 200.
+    expect(states[22]).toMatchObject({ enter: null, hold: "SHORT" }); expect(states.at(-1)).toMatchObject({ enter: "LONG", hold: "LONG" });
+    expect(nasdaq.states(make(1, 20)).every((state) => state.enter === null)).toBe(true);
   });
 });

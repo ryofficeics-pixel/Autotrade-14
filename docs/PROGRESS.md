@@ -17,7 +17,8 @@ Per 2026-12-28. Berjalan di komputer operator (Windows, `start.bat`); VPS ditund
 `npm run worker` + `npm start`. Data live nyata, uang simulasi. Pasang di VPS: [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
 
 ## Batas yang diketahui
-- J (sniper) dan review harian otomatis ditambahkan (D-16, D-17). Sepuluh strategi berjalan.
+- K (EMA/VWAP di emas dan QQQ) ditambahkan (D-18). Sebelas strategi berjalan.
+- J (sniper) dan review harian otomatis ditambahkan (D-16, D-17).
 - G/H/I ditambahkan (D-14): rotasi, beli saat turun, pasangan ETH/BTC. Sembilan strategi berjalan.
 - D/E/F ditambahkan (D-13): trend 20 hari, funding carry, tahan BTC sebagai pembanding.
 - A/B/C kini tiga strategi (D-12). B (scalping) rugi sebesar biaya di backtest: [research/SCALPING.md](research/SCALPING.md).
