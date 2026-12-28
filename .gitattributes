@@ -1,2 +1,3 @@
 *.bat text eol=crlf
 sync.bat -text
+fresh-start.bat -text

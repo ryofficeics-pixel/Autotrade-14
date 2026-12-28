@@ -11,4 +11,5 @@ test-results/
 playwright-report/
 
 /data/
+/data-old-*/
 __pycache__/
