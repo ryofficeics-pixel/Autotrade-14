@@ -27,3 +27,21 @@ Keluar: stop 50% di bawah harga tertinggi sejak masuk (awalnya 50% di bawah harg
 Ukuran: risiko 1,25% akun per tembakan, kira-kira 10 USDT; maksimum 8 posisi; arus terbesar dulu. Kalau semua 8 kena stop awal, ruginya sekitar 10% akun.
 
 Uji: 2025-03-01 → data terakhir, bar 4 jam yang bergulir (live memindai tiap 10 menit), masuk di harga buka bar berikut, biaya 0,30% per sisi. Pembanding: koin dengan harga setenang itu tanpa syarat arus dana. Posisi yang masih terbuka dinilai di harga terakhir. **Strategi dibangun apa pun hasilnya karena operator memintanya; hasil ditulis apa adanya dan aturan tidak diubah setelahnya.**
+
+## Hasil (2026-12-28, periode uji dibuka satu kali)
+| | Trade | Rata-rata | Tanpa 3 terbaik | Median | Menang | Sempat ≥ 5× | Sempat ≥ 10× |
+|---|---|---|---|---|---|---|---|
+| Pencarian 2022-01 → 2025-02 | 482 | +16,3% | +8,8% | −8% | 41% | 22 | 7 |
+| **Uji 2025-03 → 2026-12** | 608 | **−11,4%** | −17,2% | −25% | 19% | 6 (1,0%) | 4 (0,7%) |
+| Uji, biaya 2× | 608 | −12,0% | −17,7% | −26% | 18% | 6 | 4 |
+| Uji, pembanding harga tenang tanpa syarat arus | 1.118 | −15,9% | −18,9% | −24% | 19% | 8 (0,7%) | 3 (0,3%) |
+
+Akun 400 USDT dengan 8 posisi di periode uji: **309,81 USDT**, drawdown 26,8%, 74 trade, tidak satu pun mencapai 5×.
+
+- **Rugi di periode uji.** Arus dana memang sedikit lebih baik dari pembanding (4,5 poin per trade, ≥ 10× lebih sering), tetapi tidak cukup untuk menutup tembakan yang gagal.
+- Dengan hanya 8 posisi, di periode pencarian pun akunnya rugi (364,87 USDT): pemenang besar sering datang saat semua posisi terpakai.
+- Koin yang delisted dinilai di harga terakhirnya; itu masih terlalu bagus.
+- Live memakai bar 15 menit dan memindai tiap 10 menit; backtest bar 4 jam. Batas spread 30 bps hanya ada di live. Breaker drawdown 10% akan menghentikan entry lebih awal dari backtest.
+- **Tidak layak dipilih sebagai strategi actual.** Nilainya sekarang: mengumpulkan data arus dana semua koin likuid tiap 4 jam (tabel `flows`), termasuk koin yang terlewat, untuk riset berikutnya.
+
+Ulangi: `python3 research/strategies/sniper.py fetch bars.json`, lalu `python3 research/strategies/sniper.py test bars.json`

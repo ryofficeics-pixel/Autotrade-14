@@ -136,3 +136,11 @@ Aturan lengkap, hasil, dan syarat memilih satu strategi: [THREE_MORE](research/T
 | Bukti | belum terbukti (+4,9%, drawdown 31%) | **rugi** (−21%) | **rugi** (−8%) |
 
 - I hanya masuk pada sinyal berumur ≤ 2 hari dan sekali per sinyal; kaki yang tersisa setelah stop ditutup dalam 1 menit.
+
+### Profil J · Sniper (operator, 2026-12-28)
+Aturan lengkap dan hasil: [SNIPER](research/SNIPER.md). **Rugi di periode uji.**
+
+- Masuk: beli taker bersih 72 jam ≥ 0,6 × volume harian normal, perubahan 7 hari di dalam ±10%, rentang 14 hari 1,05–1,35×. Versi sinyal `sniper-1.0.0`.
+- Semua pasangan spot USDT dengan volume 24 jam ≥ $1 juta, bukan universe harian. Spread maks 30 bps.
+- Keluar: stop di separuh harga tertinggi sejak masuk, diperbarui tiap jam; atau setelah 90 hari tanpa kenaikan 50%.
+- Dipindai tiap 10 menit di samping loop utama. Hasil lebih tua dari 5 menit dibuang. Satu keputusan per koin per hari.

@@ -61,6 +61,12 @@ CREATE TABLE events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, level TEXT N
 ${["ledger", "fills", "signals", "decisions", "candles"].map((table) => `
 CREATE TRIGGER ${table}_no_update BEFORE UPDATE ON ${table} BEGIN SELECT RAISE(ABORT, '${table} is append-only'); END;
 CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table} BEGIN SELECT RAISE(ABORT, '${table} is append-only'); END;`).join("")}
+`, `
+-- Every liquid coin every four hours, measured by profile J: what the rule saw, and what it passed over.
+CREATE TABLE flows (
+  time INTEGER NOT NULL, symbol TEXT NOT NULL, price REAL NOT NULL, volume REAL NOT NULL, flow REAL NOT NULL, move REAL NOT NULL, range REAL NOT NULL,
+  target INTEGER NOT NULL, PRIMARY KEY (time, symbol)) STRICT, WITHOUT ROWID;
+CREATE TABLE reviews (day TEXT PRIMARY KEY, created_at INTEGER NOT NULL, json TEXT NOT NULL) STRICT, WITHOUT ROWID;
 `];
 
 /** Opens for writing and migrates. `:memory:` is used by tests and the portfolio backtest. */

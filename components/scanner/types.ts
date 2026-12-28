@@ -33,10 +33,10 @@ export interface ScanResponse {
 export type ExtremeResponse = ExtremeSignal;
 export type CarryResponse = CarrySignal;
 
-export type View = "overview" | "scanner" | "positions" | "performance" | "more" | "opportunities" | "journal" | "holdings" | "research" | "context" | "announcements" | "diagnostics" | "settings";
+export type View = "overview" | "scanner" | "positions" | "performance" | "more" | "review" | "opportunities" | "journal" | "holdings" | "research" | "context" | "announcements" | "diagnostics" | "settings";
 export const PRIMARY_VIEWS: View[] = ["overview", "scanner", "positions", "performance", "more"];
-export const MORE_VIEWS: View[] = ["opportunities", "journal", "holdings", "research", "context", "announcements", "diagnostics", "settings"];
+export const MORE_VIEWS: View[] = ["review", "opportunities", "journal", "holdings", "research", "context", "announcements", "diagnostics", "settings"];
 export const VIEW_LABEL: Record<View, string> = {
-  overview: "Overview", opportunities: "Opportunities", scanner: "Scanner", holdings: "Holdings", positions: "Positions", performance: "Performance", journal: "Journal", more: "More",
+  overview: "Overview", review: "Daily review", opportunities: "Opportunities", scanner: "Scanner", holdings: "Holdings", positions: "Positions", performance: "Performance", journal: "Journal", more: "More",
   research: "Research", context: "Market context", announcements: "Announcements", diagnostics: "Diagnostics", settings: "Settings",
 };

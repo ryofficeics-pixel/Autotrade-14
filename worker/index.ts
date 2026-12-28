@@ -1,10 +1,12 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { errorMessage } from "@/lib/market/http";
+import { dailyReview } from "@/lib/paper/review";
 import { utcDay } from "@/lib/portfolio/engine";
 import { dbPath, getMeta, logEvent, openDb, setMeta, type Db } from "@/lib/store/db";
 import { boot, checkFutures, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT } from "./cycle";
 import { liveMarket } from "./market";
+import { sniper } from "./sniper";
 import { carry, dips, donchian, ethBtc, hold, pairs, rotation, scalp, trend } from "./strategies";
 
 /**
@@ -55,10 +57,12 @@ async function main() {
       await checkFutures(db, liveMarket);
       await scalp(db, liveMarket);
       await pairs(db, liveMarket);
+      await sniper(db, liveMarket);
       for (const strategy of [trend, donchian, carry, hold, rotation, dips, ethBtc]) await strategy(db, liveMarket);
       const slot = Math.floor(Date.now() / SLOT) * SLOT;
       const age = Date.now() - slot;
       if (once || (age >= 3_000 && age < SLOT / 3)) await decide(db, liveMarket, slot);
+      dailyReview(db, Date.now());
       backup(db);
     }
     if (once) break;

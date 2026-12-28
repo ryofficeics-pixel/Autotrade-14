@@ -39,12 +39,12 @@ function eligible(db: Db, now: number): Listed[] {
     ON u.market = latest.market AND u.day = latest.day WHERE u.rank IS NOT NULL ORDER BY u.rank`, utcDay(now - DAY)).map((row) => ({ ...row, instrument: JSON.parse(row.instrument) as Instrument }));
 }
 
-const blocked = (db: Db, profile: Profile, now: number) => entryBlocks(db, now).length > 0 || activeBreakers(db, profile, now).length > 0;
+export const blocked = (db: Db, profile: Profile, now: number) => entryBlocks(db, now).length > 0 || activeBreakers(db, profile, now).length > 0;
 
 interface Idea { profile: Profile; key: string; instrument: Instrument; side: Side; candleClose: number; version: string; setup: string; stop: number; target: number; reason: Check; book: Book; maxNotional?: number }
 
 /** Records the signal and lets the shared risk check, sizing and fill decide. Levels are fractions of the price seen now. */
-function submitIdea(db: Db, idea: Idea, now: number): string {
+export function submitIdea(db: Db, idea: Idea, now: number): string {
   const { profile, key, instrument, side, book } = idea;
   const { id: configId, config } = activeConfig(db, now);
   const long = side === "LONG" ? 1 : -1, price = side === "LONG" ? book.asks[0][0] : book.bids[0][0];
@@ -73,7 +73,7 @@ async function daily(db: Db, market: MarketPort, code: string, work: (now: numbe
 }
 
 /** All or none, at prices seen now. */
-async function leave(db: Db, market: MarketPort, positions: Position[]): Promise<void> {
+export async function leave(db: Db, market: MarketPort, positions: Position[]): Promise<void> {
   const books = await Promise.all(positions.map((position) => market.book(JSON.parse(position.instrument) as Instrument)));
   transaction(db, () => positions.forEach((position, i) => { closeNow(db, position.id, position.side === "LONG" ? books[i].bids[0][0] : books[i].asks[0][0], market.now(), "SIGNAL"); }));
 }
@@ -106,7 +106,7 @@ async function days(market: MarketPort, symbol: string, count: number, today: nu
   return bars.slice(start);
 }
 const closes = async (market: MarketPort, symbol: string, count: number, today: number) => (await days(market, symbol, count, today)).map((bar) => bar.close);
-const symbolOf = (position: Position) => (JSON.parse(position.instrument) as Instrument).symbol;
+export const symbolOf = (position: Position) => (JSON.parse(position.instrument) as Instrument).symbol;
 
 /** The most traded of `items` by 30-day median volume, with a year of closes. One coin without data could change the order, so any failure ends the attempt. */
 async function largest(market: MarketPort, items: Listed[], count: number, today: number) {

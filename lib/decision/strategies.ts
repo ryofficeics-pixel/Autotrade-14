@@ -1,7 +1,7 @@
 import type { RiskConfig } from "../risk/config";
 
 /** One strategy per profile (docs/TRADING_SPEC.md §11). No server imports: the browser shows these texts. */
-export type Profile = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I";
+export type Profile = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J";
 interface Strategy {
   name: string; rule: string; evidence: string;
   /** Wins over the shared risk settings: the rule was defined with these values. */
@@ -70,6 +70,12 @@ export const STRATEGIES: Record<Profile, Strategy> = {
     rule: "When ETH is unusually dear or cheap against BTC, shorts the dear one and buys the cheap one on futures. Out when the ratio is normal again or after 30 days.",
     evidence: "Backtest Mar 2025 – Dec 2026: −8%. It lost in 2019 – 2025 too.",
     fixed: { spotEnabled: false, maxPositions: 2, maxFuturesPositions: 2, maxWalletShare: 0.3, leverage: 1, maxStop: 0.21, maxHoldHours: UNTIL_SIGNAL },
+  },
+  J: {
+    name: "Sniper",
+    rule: "Every 10 minutes looks through all liquid spot coins for heavy net buying while the price is still flat. About 10 USDT per shot, up to eight. Out at half of the highest price since entry, or after 90 days without a 50% rise.",
+    evidence: "Backtest Mar 2025 – Dec 2026: −11% per shot on average, 400 became 310 USDT. 4 of 608 shots reached 10×, too few to pay for the rest.",
+    fixed: { futuresEnabled: false, maxPositions: 8, maxSpotPositions: 8, maxWalletShare: 0.06, maxStop: 0.51, maxClusterRisk: 0.1, maxHoldHours: UNTIL_SIGNAL },
   },
 };
 

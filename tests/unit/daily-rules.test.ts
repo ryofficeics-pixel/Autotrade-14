@@ -1,6 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { dip, pairState, recovered, rsi2, strongest } from "@/lib/strategies/daily-rules";
+import type { Candle } from "@/lib/market/types";
+import { isTarget, measureFlow } from "@/lib/strategies/sniper";
 import { donchianEntry, donchianExit } from "@/lib/strategies/donchian";
+
+const H4 = 14_400_000;
+/** 31 days of 4-hour bars, 1M a day; the last three days with this share of taker buys. */
+const bars = (buy: number, edit: (i: number) => object = () => ({})) => Array.from({ length: 186 }, (_, i): Candle => ({ openTime: i * H4, closeTime: (i + 1) * H4 - 1, open: 1, high: 1.05, low: 0.95, close: 1, volume: 1e6 / 6, quoteVolume: 1e6 / 6, takerBuyVolume: 1e6 / 6 * (i >= 168 ? buy : 0.5), ...edit(i) }));
+
+describe("sniper", () => {
+  it("measures 72 hours of net buying against a normal day", () => {
+    const row = measureFlow("XUSDT", bars(0.6), H4)!;
+    expect(row.flow).toBeCloseTo(0.6, 9); expect(row.volume).toBeCloseTo(1e6, 3); expect(row.move).toBe(0); expect(row.range).toBeCloseTo(1.05 / 0.95, 9);
+    expect(isTarget({ ...row, flow: 0.61, volume: 1e6 })).toBe(true);
+    expect(isTarget({ ...row, flow: 0.59, volume: 1e6 })).toBe(false);
+  });
+  it("gives nothing on a gap, a short history or missing taker volumes", () => {
+    expect(measureFlow("XUSDT", bars(0.6).slice(1), H4)).toBeNull();
+    expect(measureFlow("XUSDT", bars(0.6, (i) => (i > 100 ? { openTime: (i + 1) * H4 } : {})), H4)).toBeNull();
+    expect(measureFlow("XUSDT", bars(0.6, (i) => (i === 9 ? { takerBuyVolume: undefined } : {})), H4)).toBeNull();
+  });
+});
 
 const flat = (length: number, level: number) => Array.from({ length }, (_, i) => level + (i % 2));
 

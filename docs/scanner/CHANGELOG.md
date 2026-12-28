@@ -1,5 +1,10 @@
 # Changelog
 
+## AT14 · 2026-12-28 · profile J and the daily review
+Added
+- J `sniper-1.0.0`. It lost money in its test period.
+- Daily review view and `/api/paper/review`; tables `flows` and `reviews` (schema 2, upgraded at the next start).
+
 ## AT14 · 2026-12-26 · futures source
 Fixed
 - When Binance futures drop out after the daily universe was made, the worker switches to Gate instead of silently scanning no futures.

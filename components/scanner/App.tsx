@@ -10,6 +10,8 @@ import { AnnouncementsView, DiagnosticsView, MarketContextView, MoreMenu, Settin
 import { Opportunities } from "./Opportunities";
 import { Overview } from "./Overview";
 import { JournalView, OperatorView, PaperOverview, PerformanceView, PositionsView } from "./Paper";
+import { ReviewView } from "./Review";
+import type { Reviews } from "@/lib/paper/review";
 import { Research } from "./Research";
 import { Scanner } from "./Scanner";
 import type { JournalRow, PaperPerformance, PaperState } from "@/lib/paper/snapshot";
@@ -56,6 +58,7 @@ export function ScannerApp() {
 
   const [paper, reloadPaper] = useJson<PaperState>("/api/paper", PAPER_MAX_AGE_MS, prefs.autoRefresh);
   const [performance] = useJson<PaperPerformance>(route.view === "performance" ? "/api/paper/performance" : null, PAPER_MAX_AGE_MS, prefs.autoRefresh);
+  const [review] = useJson<Reviews>(route.view === "review" ? "/api/paper/review" : null, PAPER_MAX_AGE_MS, prefs.autoRefresh);
   const [journal] = useJson<{ rows: JournalRow[] }>(route.view === "journal" ? "/api/paper/journal" : null, PAPER_MAX_AGE_MS, prefs.autoRefresh);
 
   // `now` ticks every minute so staleness is re-evaluated without network polling.
@@ -83,6 +86,7 @@ export function ScannerApp() {
     case "settings": content = <><OperatorView paper={paper} onDone={reloadPaper} /><SettingsView prefs={prefs} onChange={update} /></>; break;
     case "positions": content = <PositionsView paper={paper} now={now} />; break;
     case "performance": content = <PerformanceView result={performance} />; break;
+    case "review": content = <ReviewView result={review} />; break;
     case "journal": content = <JournalView result={journal} />; break;
     default: content = <><div className="view-grid paper-first"><PaperOverview paper={paper} now={now} onGo={go} /></div><Overview market={market} data={data} health={health} extreme={extreme} now={now} onGo={go} onOpen={openAsset} /></>;
   }

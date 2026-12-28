@@ -67,6 +67,8 @@ Gate (fallback/cross-check, berlabel), Binance product tags (filter saham ter-to
 | `breakers` | jenis, sejak, sampai, dibersihkan |
 | `commands` | perintah operator + hasil |
 | `events` | log terstruktur |
+| `flows` | tiap 4 jam, semua koin spot likuid: harga, volume, arus beli bersih, perubahan 7 hari, rentang 14 hari, kena syarat sniper atau tidak |
+| `reviews` | satu review JSON per hari UTC |
 
 `ledger`, `fills`, `signals`, `decisions`, `candles`: append-only, dijaga trigger DB.
 Akun ledger: `spot|futures : cash|reserved|position`, `capital`, `fees`, `funding`, `pnl`.

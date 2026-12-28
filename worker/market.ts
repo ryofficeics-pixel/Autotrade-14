@@ -9,8 +9,10 @@ import { CORRELATION_BARS } from "@/lib/risk/correlation";
 import { runScan, type ScanResponseBody } from "@/lib/scan/run-scan";
 import { getCarrySignal, type CarrySignal } from "@/lib/strategies/carry-live";
 import type { DailyBar } from "@/lib/strategies/extreme";
+import type { Flow } from "@/lib/strategies/sniper";
 import { loadUniverse } from "@/lib/universe/load";
 import type { UniverseRow } from "@/lib/universe/select";
+import { loadFlows, spotInstrument } from "./flows";
 
 type ScanDeps = NonNullable<Parameters<typeof runScan>[1]>;
 
@@ -29,6 +31,9 @@ export interface MarketPort {
   /** Gate contract whatever the main futures source is: its small BTC and ETH contracts fit a small account. */
   gatePerp(symbol: string): Promise<Instrument>;
   hourly(instrument: Instrument): Promise<Candle[]>;
+  /** Net buying of every liquid spot coin, for profile J. */
+  flows(): Promise<{ rows: Flow[]; failed: number }>;
+  spotInstrument(symbol: string): Promise<Instrument>;
   book(instrument: Instrument): Promise<Book>;
   minuteBars(instrument: Instrument, since: number): Promise<MinuteBar[]>;
 }
@@ -70,6 +75,8 @@ export const liveMarket: MarketPort = {
     if (instrument.marketType === "SPOT") return spotHours(instrument.nativeSymbol, bars);
     return (instrument.exchange === "BINANCE" ? binanceUsdmProvider : gateUsdtProvider).getHistoricalKlines(instrument, "1h", lastHour() + 1 - bars * HOUR, lastHour());
   },
+  flows: () => loadFlows(),
+  spotInstrument,
   book: (instrument) => getBook(instrument),
   minuteBars: (instrument, since) => getMinuteBars(instrument, since, Date.now()),
 };

@@ -7,7 +7,10 @@ import { invariantProblems } from "@/lib/portfolio/ledger";
 import { activeBreakers, entryBlocks } from "@/lib/portfolio/monitor";
 import type { ScanResponseBody } from "@/lib/scan/run-scan";
 import { buildCostModel } from "@/lib/signals/costs";
-import { all, one, openDb, run, type Db } from "@/lib/store/db";
+import { dailyReview, readReviews } from "@/lib/paper/review";
+import type { Flow } from "@/lib/strategies/sniper";
+import { sniper } from "@/worker/sniper";
+import { all, logEvent, one, openDb, run, type Db } from "@/lib/store/db";
 import { DEFAULT_CONFIG } from "@/lib/risk/config";
 import { DAY, boot, checkFutures, decide, minute, MINUTE, refreshUniverse, runCommands, SLOT, todaysUniverse } from "@/worker/cycle";
 import type { MarketPort } from "@/worker/market";
@@ -57,7 +60,11 @@ class FakeMarket implements MarketPort {
     return closes.map((close, i) => ({ openTime: today - (closes.length - i) * DAY, open: close, high: close, low: close, close, quoteVolume: 1e7 }));
   }
   async btcHourly() { this.call("btc"); return wave(7); }
-  async hourly() { this.call("hourly"); return wave(5, 721); }
+  flowRows: Flow[] = [];
+  async flows() { this.call("flows"); return { rows: this.flowRows, failed: 0 }; }
+  async spotInstrument(symbol: string) { this.call("spotInstrument"); return named(X, symbol.replace("USDT", "")); }
+  hours: Candle[] | null = null;
+  async hourly() { this.call("hourly"); return this.hours ?? wave(5, 721); }
   async book(): Promise<Book> { this.call("book"); return { bids: [[this.price - 0.01, 1e5]], asks: [[this.price + 0.01, 1e5]], time: this.time }; }
   async minuteBars(_: Instrument, since: number) {
     this.call("bars");
@@ -71,7 +78,7 @@ let db: Db, market: FakeMarket;
 const sleep = async (ms: number) => { market.time += ms; };
 const cycle = (slot = SLOT_TIME) => decide(db, market, slot, sleep);
 const positions = () => all<Position>(db, "SELECT * FROM positions ORDER BY id");
-const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) expect(invariantProblems(db, profile)).toEqual([]); };
+const sound = () => { for (const profile of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]) expect(invariantProblems(db, profile)).toEqual([]); };
 const command = (name: string, params = {}) => { run(db, "INSERT INTO commands (command, params, note, created_at) VALUES (?, ?, '', ?)", name, JSON.stringify(params), market.time); return runCommands(db, market); };
 
 beforeEach(async () => { db = openDb(":memory:"); market = new FakeMarket(); boot(db, market.time - HOUR); await refreshUniverse(db, market); });
@@ -454,7 +461,7 @@ it("a database from before D, E and F keeps its accounts and settings and gains 
   const stored = all<{ json: string }>(old, "SELECT json FROM config_versions ORDER BY id").map((row) => JSON.parse(row.json));
   expect(stored).toHaveLength(2);
   expect(stored[1]).toMatchObject({ dailyLoss: 0.02, profiles: { B: { riskPerTrade: 0.005 }, D: DEFAULT_CONFIG.profiles.D } });
-  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(9);
+  expect(all(old, "SELECT profile FROM accounts ORDER BY profile")).toHaveLength(10);
 });
 
 describe("profiles G, H and I", () => {
@@ -541,5 +548,78 @@ describe("Binance futures become unreachable", () => {
     for (let i = 0; i < 3; i++) await checkFutures(db, market);
     expect(futures()).toHaveLength(2);
     expect(one(db, "SELECT code FROM events ORDER BY id DESC LIMIT 1")).toEqual({ code: "FUTURES_SOURCE_FAILED" });
+  });
+});
+
+describe("profile J, sniper", () => {
+  const row = (base: string, flow: number, more: Partial<Flow> = {}): Flow => ({ symbol: `${base}USDT`, price: 100, volume: 5e6, flow, move: 0.02, range: 1.2, ...more });
+  const held = () => positions().filter((p) => p.profile === "J");
+  /** Starts a scan, lets it finish, and handles it one minute later. */
+  const scan = async () => { market.time = (Math.floor(market.time / (10 * MINUTE)) + 1) * 10 * MINUTE; await sniper(db, market); await new Promise((done) => setTimeout(done, 0)); market.time += MINUTE; await sniper(db, market); };
+  beforeEach(() => { market.price = 100; });
+
+  it("buys the largest inflow first, about 10 USDT each, never more than eight, and records every coin", async () => {
+    market.flowRows = [...Array.from({ length: 10 }, (_, i) => row(`C${i}`, 0.7 + i / 10)), row("LOW", 0.5), row("RAN", 3, { move: 0.3 }), row("WILD", 3, { range: 1.6 }), row("THIN", 3, { volume: 5e5 })];
+    await scan();
+    expect(held().map((p) => JSON.parse(p.instrument).symbol)).toEqual(["C9USDT", "C8USDT", "C7USDT", "C6USDT", "C5USDT", "C4USDT", "C3USDT", "C2USDT"]);
+    for (const p of held()) { expect(Number(p.qty) * p.entry!).toBeGreaterThan(8); expect(Number(p.qty) * p.entry!).toBeLessThan(10.1); expect(p.stop).toBeCloseTo(50, 0); }
+    expect(one(db, "SELECT COUNT(*) AS n, SUM(target) AS targets FROM flows")).toEqual({ n: 14, targets: 10 });
+    await scan();
+    expect(held()).toHaveLength(8);
+    sound();
+  });
+  it("a failed or late scan buys nothing", async () => {
+    market.flowRows = [row("A", 2)];
+    market.fail.add("flows"); await scan(); market.fail.clear();
+    expect(held()).toEqual([]);
+    market.time = (Math.floor(market.time / (10 * MINUTE)) + 1) * 10 * MINUTE; await sniper(db, market); await new Promise((done) => setTimeout(done, 0));
+    market.time += 6 * MINUTE; await sniper(db, market);
+    expect(held()).toEqual([]);
+  });
+  it("the stop follows the highest price and never falls", async () => {
+    market.flowRows = [row("A", 2)];
+    await scan();
+    const opened = held()[0].opened_at!, bar = (hours: number, high: number): Candle => ({ openTime: opened + hours * HOUR, closeTime: opened + (hours + 1) * HOUR - 1, open: high, high, low: high, close: high, volume: 1 });
+    run(db, "UPDATE positions SET mark = 280 WHERE profile = 'J'");
+    market.hours = [{ ...bar(-1, 900) }, bar(1, 300)]; market.time += HOUR; await sniper(db, market);
+    expect(held()[0].stop).toBe(150);
+    market.hours = [bar(2, 290)]; market.time += HOUR; await sniper(db, market);
+    expect(held()[0].stop).toBe(150);
+    market.hours = [bar(3, 700)]; market.time += HOUR; await sniper(db, market);
+    expect(held()[0]).toMatchObject({ status: "CLOSED", exit_reason: "SIGNAL" });
+    sound();
+  });
+  it("sells after 90 days only when the coin never rose 50%", async () => {
+    market.flowRows = [row("A", 2), row("B", 1)];
+    await scan();
+    market.flowRows = []; market.hours = [];
+    run(db, "UPDATE positions SET stop = 80, mark = 110 WHERE profile = 'J' AND key LIKE '%:A%'"); run(db, "UPDATE positions SET mark = 110 WHERE profile = 'J' AND key NOT LIKE '%:A%'");
+    market.time += 89 * DAY; await sniper(db, market);
+    expect(held().map((p) => p.status)).toEqual(["OPEN", "OPEN"]);
+    market.time += 2 * DAY; await sniper(db, market);
+    expect(held().map((p) => p.status)).toEqual(["OPEN", "CLOSED"]);
+  });
+});
+
+describe("daily review", () => {
+  it("is stored once per finished day, catches up, and counts trades, refusals and problems", async () => {
+    const day = (time: number) => new Date(time).toISOString().slice(0, 10), first = day(market.time);
+    await cycle(); await minute(db, market);
+    await command("CLOSE_ALL");
+    logEvent(db, market.time, "warn", "PRICE_FAILED", "x");
+    dailyReview(db, market.time);
+    expect(all(db, "SELECT day FROM reviews")).toEqual([]);
+    market.time = Date.parse(first) + 3 * DAY + HOUR;
+    dailyReview(db, market.time); dailyReview(db, market.time + HOUR);
+    const { reviews, today } = readReviews(db, market.time);
+    expect(reviews.map((review) => review.day)).toEqual([2, 1, 0].map((n) => day(Date.parse(first) + n * DAY)));
+    expect(today.day).toBe(day(market.time));
+    const c = reviews[2].profiles.find((item) => item.profile === "C")!, position = positions()[0];
+    expect(c).toMatchObject({ opened: 1, closed: 1, open: 0 });
+    expect(c.net).toBeCloseTo((position.pnl - position.fees + position.funding) / 1e8, 8);
+    expect(reviews[2].trades).toHaveLength(1);
+    expect(reviews[2].problems).toContainEqual({ code: "PRICE_FAILED", count: 1, last: "x" });
+    expect(reviews[1]).toMatchObject({ uptime: 0, trades: [] });
+    expect(reviews[1].attention[0]).toContain("ran 0%");
   });
 });

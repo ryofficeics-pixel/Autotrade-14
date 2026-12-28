@@ -1,19 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 import spot from "./fixtures/scan-spot.json";
 import extreme from "./fixtures/extreme.json";
-import { paperJournal, paperPerformance, paperState } from "./fixtures/paper";
+import { paperJournal, paperPerformance, paperReviews, paperState } from "./fixtures/paper";
 
 async function mock(page: Page, state: unknown = paperState(), status = 200) {
   await page.route("**/api/scan**", (route) => route.fulfill({ json: { ...spot, scannedAt: new Date().toISOString() } }));
   await page.route("**/api/extreme**", (route) => route.fulfill({ json: extreme }));
   await page.route("**/api/paper", (route) => route.fulfill({ status, json: state }));
   await page.route("**/api/paper/performance", (route) => route.fulfill({ json: paperPerformance }));
+  await page.route("**/api/paper/review", (route) => route.fulfill({ json: paperReviews }));
   await page.route("**/api/paper/journal", (route) => route.fulfill({ json: paperJournal }));
 }
 
 test("every screen carries the PAPER label", async ({ page }) => {
   await mock(page);
-  for (const view of ["overview", "scanner", "positions", "performance", "more", "opportunities", "journal", "holdings", "settings"]) {
+  for (const view of ["overview", "scanner", "positions", "performance", "more", "review", "opportunities", "journal", "holdings", "settings"]) {
     await page.goto(`/#/${view}`);
     await expect(page.locator(".paper-badge")).toBeVisible();
     await expect(page.locator(".paper-badge")).toBeInViewport();
@@ -102,7 +103,7 @@ test("paper screens fit every viewport with 44px buttons", async ({ page }) => {
   await mock(page);
   for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const view of ["overview", "positions", "performance", "journal", "settings"]) {
+    for (const view of ["overview", "positions", "performance", "review", "journal", "settings"]) {
       await page.goto(`/#/${view}`);
       await expect(page.locator("#main .section").first()).toBeVisible();
       await page.getByText("Edit settings").click({ timeout: 300 }).catch(() => undefined);
@@ -110,4 +111,16 @@ test("paper screens fit every viewport with 44px buttons", async ({ page }) => {
       expect(await page.locator("button:visible").evaluateAll((buttons) => buttons.filter((button) => button.getBoundingClientRect().height < 44).map((button) => button.textContent)), `${width} ${view}`).toEqual([]);
     }
   }
+});
+
+test("daily review shows what needs attention and copies the report", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mock(page);
+  await page.goto("/#/review");
+  await expect(page.getByText("The app ran 81% of the day.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /ENAUSDT/ })).toContainText("Target");
+  await page.getByRole("button", { name: "Copy report" }).click();
+  await expect(page.getByText("Copied. Paste it into the Claude chat.")).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(JSON.parse(text).reviews[0].day).toBe("2026-12-27");
 });
