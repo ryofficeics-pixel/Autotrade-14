@@ -38,7 +38,7 @@ if /i "%ORIGIN:autotrade-14=%"=="%ORIGIN%" (
   exit /b 1
 )
 git fetch origin main
-if not errorlevel 1 git checkout -f -B main origin/main
+if not errorlevel 1 git checkout -q -f -B main origin/main
 if errorlevel 1 (
   echo.
   echo Sync failed. The messages above say why.
